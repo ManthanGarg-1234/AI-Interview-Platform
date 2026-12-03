@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="CareerPrep Studio helps you prepare for interviews with resume-aware practice, structured coding preparation, and evidence-based feedback." />
+    <meta name="theme-color" content="#F7F1E8" />
+    <script>
+      try {
+        const savedTheme = localStorage.getItem('careerprep-theme');
+        const legacyAdminTheme = JSON.parse(localStorage.getItem('admin-dark-mode') || 'false');
+        if (savedTheme === 'dark' || (!savedTheme && legacyAdminTheme)) {
+          document.documentElement.dataset.theme = 'dark';
+          document.documentElement.classList.add('dark');
+          document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#292321');
+        }
+      } catch {}
+    </script>
+    <title>CareerPrep Studio | AI Interview Preparation</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..600&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  </head>
+  <body class="bg-surface text-ink antialiased">
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

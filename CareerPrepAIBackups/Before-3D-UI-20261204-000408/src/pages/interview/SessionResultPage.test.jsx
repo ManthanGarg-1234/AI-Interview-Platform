@@ -1,0 +1,113 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import SessionResultPage from './SessionResultPage';
+import { sessionAPI } from '@/services/api';
+
+const { toastError } = vi.hoisted(() => ({ toastError: vi.fn() }));
+vi.mock('react-hot-toast', () => ({
+  default: Object.assign(vi.fn(), { error: toastError, success: vi.fn() }),
+}));
+vi.mock('@/services/api', () => ({
+  sessionAPI: {
+    getById: vi.fn(),
+    retryEvaluation: vi.fn(),
+    retryFailedEvaluations: vi.fn(),
+  },
+}));
+vi.mock('@/context', () => ({
+  useAppContext: () => ({ theme: 'dark' }),
+}));
+vi.mock('@/components/ShareReportCard', () => ({
+  default: () => null,
+}));
+vi.mock('framer-motion', () => ({
+  useReducedMotion: () => false,
+  motion: { div: ({ children, ...props }) => <div {...props}>{children}</div> },
+}));
+vi.mock('recharts', () => {
+  const Chart = ({ children }) => <div>{children}</div>;
+  const Part = () => null;
+  return {
+    RadarChart: Chart,
+    Radar: Part,
+    PolarGrid: Part,
+    PolarAngleAxis: Part,
+    ResponsiveContainer: Chart,
+    BarChart: Chart,
+    Bar: Part,
+    XAxis: Part,
+    YAxis: Part,
+    Tooltip: Part,
+    Cell: Part,
+  };
+});
+
+describe('SessionResultPage', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+  afterEach(cleanup);
+
+  it('shows a recoverable error when the results request fails', async () => {
+    sessionAPI.getById.mockRejectedValueOnce(new Error('network error'));
+    render(
+      <MemoryRouter initialEntries={['/sessions/session-1/results']}>
+        <Routes>
+          <Route path="/sessions/:id/results" element={<SessionResultPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Results could not be loaded');
+    expect(screen.getByRole('link', { name: /back to history/i })).toHaveAttribute('href', '/sessions');
+    expect(toastError).toHaveBeenCalledWith('Failed to load interview results.');
+  });
+
+  it('offers one-click retry and avoids showing empty chart data as zero scores', async () => {
+    const session = {
+      overallScore: null,
+      evaluationStatus: 'failed',
+      interviewId: {
+        jobTitle: 'Software Engineer',
+        questions: [{ _id: 'question-1', category: 'technical' }],
+      },
+      answers: [{
+        _id: 'answer-1',
+        questionId: 'question-1',
+        questionText: 'How do you handle retries?',
+        answerText: 'I use bounded retries.',
+        aiScore: null,
+        evaluationStatus: 'failed',
+        retryAttempts: [],
+        notes: '',
+        improvedAnswerDraft: '',
+      }],
+      strengths: [],
+      areasForImprovement: [],
+      skillEvaluation: [],
+    };
+    sessionAPI.getById.mockResolvedValue({ data: { session } });
+    sessionAPI.retryFailedEvaluations.mockResolvedValue({ status: 202 });
+
+    render(
+      <MemoryRouter initialEntries={['/sessions/session-1/results']}>
+        <Routes>
+          <Route path="/sessions/:id/results" element={<SessionResultPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('Evaluation unavailable!')).toBeInTheDocument();
+    expect(screen.getByText(/No answers were evaluated/)).toBeInTheDocument();
+    expect(screen.getByText(/Question scores will appear after answers are evaluated/)).toBeInTheDocument();
+    expect(screen.queryByText('Q1')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /retry all failed \(1\)/i }));
+
+    await waitFor(() => {
+      expect(sessionAPI.retryFailedEvaluations).toHaveBeenCalledWith('session-1');
+      expect(sessionAPI.getById).toHaveBeenCalledTimes(2);
+    });
+  });
+});

@@ -1,0 +1,99 @@
+jest.mock('../models/User.model', () => ({
+  findOne: jest.fn(),
+  create: jest.fn(),
+}));
+jest.mock('../models/Resume.model', () => ({
+  create: jest.fn(),
+  countDocuments: jest.fn(),
+}));
+jest.mock('../config/cloudinary', () => ({
+  isCloudinaryConfigured: jest.fn(() => false),
+  uploader: { upload_stream: jest.fn(), destroy: jest.fn() },
+}));
+jest.mock('../config/groq', () => ({
+  isConfigured: jest.fn(() => true),
+  chat: { completions: { create: jest.fn() } },
+}));
+
+const User = require('../models/User.model');
+const groq = require('../config/groq');
+const { isCloudinaryConfigured } = require('../config/cloudinary');
+const { register } = require('./auth.controller');
+const { uploadResume } = require('./resume.controller');
+const { runChatCompletion, getAiMetrics, resetAiMetrics } = require('../services/aiClient');
+
+describe('Auth hardening, upload validation, and AI provider resilience', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    resetAiMetrics();
+    process.env.JWT_SECRET = 'test-jwt-secret';
+    process.env.JWT_REFRESH_SECRET = 'test-refresh-secret';
+  });
+
+  test('public registration always assigns candidate role even for reserved admin emails', async () => {
+    User.findOne.mockResolvedValue(null);
+    User.create.mockImplementation(async (doc) => ({ _id: 'u1', ...doc }));
+    const req = { body: { name: 'Tester', email: 'aftab@admin.com', password: 'Password1' } };
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+
+    await register(req, res, jest.fn());
+
+    expect(User.create).toHaveBeenCalledWith(expect.objectContaining({ role: 'candidate' }));
+    expect(res.status).toHaveBeenCalledWith(201);
+  });
+
+  test('uploadResume rejects files whose magic bytes do not match PDF', async () => {
+    const req = {
+      file: {
+        originalname: 'fake.pdf',
+        size: 128,
+        mimetype: 'application/pdf',
+        buffer: Buffer.from('not-a-real-pdf-header'),
+      },
+      user: { _id: 'user-1' },
+    };
+    const next = jest.fn();
+
+    await uploadResume(req, {}, next);
+
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 400 }));
+  });
+
+  test('uploadResume returns 503 when Cloudinary is not configured', async () => {
+    isCloudinaryConfigured.mockReturnValue(false);
+    const req = {
+      file: {
+        originalname: 'resume.pdf',
+        size: 128,
+        mimetype: 'application/pdf',
+        buffer: Buffer.from('%PDF-1.4 sample content'),
+      },
+      user: { _id: 'user-1' },
+    };
+    const next = jest.fn();
+
+    await uploadResume(req, {}, next);
+
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 503 }));
+  });
+
+  test('runChatCompletion retries transient 503 errors and tracks usage metrics', async () => {
+    const transient = new Error('upstream busy');
+    transient.status = 503;
+    groq.chat.completions.create
+      .mockRejectedValueOnce(transient)
+      .mockResolvedValueOnce({
+        choices: [{ message: { content: '{"ok":true}' } }],
+        usage: { prompt_tokens: 100, completion_tokens: 40, total_tokens: 140 },
+      });
+
+    const result = await runChatCompletion({ messages: [{ role: 'user', content: 'hi' }] }, { operation: 'test_op', attempts: 2 });
+    expect(result.choices[0].message.content).toBe('{"ok":true}');
+
+    const stats = getAiMetrics();
+    expect(stats.requests).toBe(1);
+    expect(stats.successes).toBe(1);
+    expect(stats.retries).toBe(1);
+    expect(stats.tokens.total).toBe(140);
+  });
+});
