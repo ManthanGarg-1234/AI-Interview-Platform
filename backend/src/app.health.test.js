@@ -14,14 +14,14 @@ jest.mock('./config/redis', () => ({
 
 const { EventEmitter } = require('events');
 const httpMocks = {
-  run(app, method, url) {
+  run(app, method, url, { headers: extraHeaders = {} } = {}) {
     return new Promise((resolve) => {
       const req = new EventEmitter();
       req.method = method;
       req.url = url;
       req.originalUrl = url;
       req.path = url.split('?')[0];
-      req.headers = { 'x-no-compression': '1' };
+      req.headers = { 'x-no-compression': '1', ...extraHeaders };
       req.socket = { remoteAddress: '127.0.0.1' };
       req.connection = req.socket;
 
@@ -75,6 +75,35 @@ describe('Health, liveness, and readiness endpoints', () => {
     isRedisEnabled.mockReturnValue(false);
     isRedisRequired.mockReturnValue(false);
     isRedisReady.mockReturnValue(false);
+  });
+
+  test('uses the forwarded client IP for rate limiting when one proxy hop is trusted', async () => {
+    const previousTrustProxyHops = process.env.TRUST_PROXY_HOPS;
+    const previousRateLimitMax = process.env.RATE_LIMIT_MAX;
+    process.env.TRUST_PROXY_HOPS = '1';
+    process.env.RATE_LIMIT_MAX = '1';
+
+    let proxyAwareApp;
+    try {
+      jest.isolateModules(() => {
+        proxyAwareApp = require('./app');
+      });
+    } finally {
+      if (previousTrustProxyHops === undefined) delete process.env.TRUST_PROXY_HOPS;
+      else process.env.TRUST_PROXY_HOPS = previousTrustProxyHops;
+      if (previousRateLimitMax === undefined) delete process.env.RATE_LIMIT_MAX;
+      else process.env.RATE_LIMIT_MAX = previousRateLimitMax;
+    }
+
+    expect(proxyAwareApp.get('trust proxy')).toBe(1);
+
+    const request = (forwardedFor) => httpMocks.run(proxyAwareApp, 'GET', '/api/nonexistent', {
+      headers: { 'x-forwarded-for': forwardedFor },
+    });
+
+    expect((await request('198.51.100.10')).status).toBe(404);
+    expect((await request('198.51.100.10')).status).toBe(429);
+    expect((await request('198.51.100.11')).status).toBe(404);
   });
 
   test('/api/health/live returns 200 even when dependencies are down and attaches X-Request-Id', async () => {

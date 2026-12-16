@@ -32,6 +32,7 @@ Do not deploy the Express/Socket.IO server as a serverless function: live interv
    | `CLOUDINARY_API_KEY` | For uploads | Cloudinary account value |
    | `CLOUDINARY_API_SECRET` | For uploads | Keep private; backend only |
    | `CLIENT_URL` | Yes | Exact deployed frontend origin, for example `https://your-app.vercel.app` (no path or trailing slash) |
+   | `TRUST_PROXY_HOPS` | No | Number of trusted reverse proxies before the app; use `1` for the recommended Render deployment. Production defaults to `1`; local development defaults to `0`. |
    | `PORT` | Usually no | Let the host provide it |
    | `OPENAI_API_KEY` | No | Needed for embedding/RAG functionality; the app can run without it |
    | `REDIS_ENABLED` | Yes | Set `false` when no Redis service is configured |

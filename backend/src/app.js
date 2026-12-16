@@ -30,6 +30,16 @@ const jobApplicationRoutes = require('./routes/jobApplication.routes');
 
 const app = express();
 
+const trustProxyHops = process.env.TRUST_PROXY_HOPS === undefined
+  ? (process.env.NODE_ENV === 'production' ? 1 : 0)
+  : Number(process.env.TRUST_PROXY_HOPS);
+
+if (!Number.isInteger(trustProxyHops) || trustProxyHops < 0) {
+  throw new Error('TRUST_PROXY_HOPS must be a non-negative integer.');
+}
+
+app.set('trust proxy', trustProxyHops);
+
 // ─── Correlation ID ───────────────────────────────────────────────
 app.use((req, res, next) => {
   const incomingId = req.headers['x-request-id'];
