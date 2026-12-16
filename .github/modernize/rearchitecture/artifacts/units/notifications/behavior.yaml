@@ -1,0 +1,13 @@
+unit: notifications
+side_effects:
+  - source_loc: "backend/src/routes/notification.routes.js:10"
+    effect: "Mark an owned notification as read."
+    must_preserve: true
+branches:
+  - source_loc: "backend/src/routes/notification.routes.js:9"
+    condition: "Candidate requests notifications derived from reminders or upcoming events."
+    behavior: "Return the candidate's notification inbox; model dedupeKey prevents duplicate records."
+    must_preserve: true
+error_paths: []
+concurrency:
+  model: async

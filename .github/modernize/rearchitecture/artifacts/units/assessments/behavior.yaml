@@ -1,0 +1,16 @@
+unit: assessments
+side_effects:
+  - source_loc: "backend/src/routes/assessment.routes.js:11"
+    effect: "Create a user-owned timed assessment attempt."
+    must_preserve: true
+  - source_loc: "backend/src/routes/assessment.routes.js:12"
+    effect: "Grade submitted answers, persist results and expose weak-topic outcomes."
+    must_preserve: true
+branches:
+  - source_loc: "backend/src/routes/assessment.routes.js:12"
+    condition: "Assessment is incomplete, invalid or already completed."
+    behavior: "Enforce assessment lifecycle and answer validation."
+    must_preserve: true
+error_paths: []
+concurrency:
+  model: async

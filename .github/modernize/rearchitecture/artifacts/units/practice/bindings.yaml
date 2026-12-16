@@ -1,0 +1,9 @@
+unit: practice
+bindings:
+  - type: route-declaration
+    name: "Protected candidate practice router at /api/practice"
+    source_loc: "backend/src/routes/practice.routes.js:6"
+    target: "Practice catalog/progress controller"
+    must_appear_in_target: true
+    notes: "Routes require candidate role; catalog content is seeded/static-backed."
+runtime_config: []

@@ -1,0 +1,62 @@
+modules:
+  - name: candidate-auth-middleware
+    kind: utility
+    source_loc: "backend/src/middleware/auth.middleware.js:6"
+    used_by_units:
+      - user-account
+      - resumes
+      - interviews
+      - sessions
+      - applications
+      - review-queue
+      - reports
+      - communication
+      - salary-negotiation
+      - career-intelligence
+      - copilot
+      - notifications
+      - assessments
+    fields:
+      - name: protect
+        type: "Express middleware function"
+    god_class: false
+    split_candidate: false
+    migration_strategy: wrap
+    notes: "Shared JWT identity gate; preserve user identity and request-context contract, while reimplementing independently."
+  - name: admin-auth-and-rbac
+    kind: utility
+    source_loc: "backend/src/middleware/adminAuth.middleware.js:26"
+    used_by_units:
+      - admin
+    fields:
+      - name: protectAdmin
+        type: "Express middleware function"
+      - name: requirePermission
+        type: "Express middleware factory"
+      - name: requireSuperAdmin
+        type: "Express middleware function"
+    god_class: false
+    split_candidate: false
+    migration_strategy: wrap
+    notes: "Admin routes share a distinct auth/permission boundary; exact permissions are route-specific."
+  - name: candidate-ai-client
+    kind: utility
+    source_loc: "backend/src/services/aiClient.js:153"
+    used_by_units:
+      - interviews
+      - sessions
+      - resumes
+      - practice
+      - communication
+      - salary-negotiation
+      - career-intelligence
+      - copilot
+    fields:
+      - name: aiClient
+        type: "Provider client/orchestration module"
+      - name: getAiMetrics
+        type: "Function"
+    god_class: false
+    split_candidate: true
+    migration_strategy: wrap
+    notes: "AI orchestration crosses feature domains; retain a provider boundary and avoid duplicated credentials/configuration."

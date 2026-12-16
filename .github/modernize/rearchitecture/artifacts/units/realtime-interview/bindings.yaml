@@ -1,0 +1,9 @@
+unit: realtime-interview
+bindings:
+  - type: listener
+    name: "Socket.IO connection, live_answer, join_session and disconnect"
+    source_loc: "backend/src/socket.js:266"
+    target: "Socket.IO server attached to HTTP server"
+    must_appear_in_target: true
+    notes: "JWT handshake authentication, session ownership checks, rate limits and max message buffer are enforced."
+runtime_config: []

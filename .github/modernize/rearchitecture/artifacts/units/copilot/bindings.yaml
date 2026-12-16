@@ -1,0 +1,9 @@
+unit: copilot
+bindings:
+  - type: route-declaration
+    name: "Protected candidate Copilot router at /api/copilot"
+    source_loc: "backend/src/routes/copilot.routes.js:17"
+    target: "Suggestion, conversation, chat and action-confirmation handlers"
+    must_appear_in_target: true
+    notes: "Chat has a dedicated rate limiter; all Copilot routes require candidate role."
+runtime_config: []

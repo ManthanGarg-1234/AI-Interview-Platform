@@ -1,0 +1,425 @@
+contracts:
+  - name: health-and-readiness
+    unit: health
+    type: rest
+    stability: may_change
+    source_loc: "backend/src/app.js:127"
+    contract:
+      method: "GET"
+      path: |
+        /api/health/live
+        /api/health/ready
+        /api/health
+      request: "No request body."
+      response: "JSON liveness/readiness status; ready endpoints consider MongoDB and optional required Redis."
+      error: "Live endpoint returns 200; readiness may return 503 when required dependencies are not ready."
+      auth: "None."
+    target_contract:
+      method: "New health checks for the independently implemented service."
+      notes: "No legacy wire compatibility requirement was stated."
+    semantic_divergence: []
+  - name: candidate-authentication
+    unit: authentication
+    type: rest
+    stability: may_change
+    source_loc: "backend/src/routes/auth.routes.js:51"
+    contract:
+      method: "POST/GET"
+      path: |
+        POST /api/auth/register
+        POST /api/auth/login
+        GET /api/auth/google
+        GET /api/auth/google/callback
+        POST /api/auth/refresh
+        GET /api/auth/me
+        POST /api/auth/logout
+      request: "Email/password credentials and refresh token; Google OAuth uses callback/state."
+      response: "User/token payloads or OAuth redirect; exact response properties are defined by controllers."
+      error: "Validation/auth/provider errors; exact status/body defined by controllers and error handler."
+      auth: "Bearer access token on current-user/logout routes; rate limiter on password and refresh operations."
+    target_contract:
+      method: "Independent authentication contract supporting email/password and optional Google OAuth."
+      notes: "Define token/session transport and responses for the new project; no old API compatibility was requested."
+    semantic_divergence: []
+  - name: user-account
+    unit: user-account
+    type: rest
+    stability: may_change
+    source_loc: "backend/src/routes/user.routes.js:28"
+    contract:
+      method: "GET/PUT/POST/DELETE/PATCH"
+      path: |
+        GET /api/users/profile
+        PUT /api/users/profile
+        POST /api/users/profile/avatar
+        DELETE /api/users/profile/avatar
+        POST /api/users/profile/analyze
+        PUT /api/users/change-password
+        GET /api/users/dashboard
+        PATCH /api/users/preferences/language
+        GET /api/users/preparation-plan
+        PATCH /api/users/preparation-plan/:planId
+      request: "Profile, avatar multipart, language preference, password, analysis, dashboard and plan operations."
+      response: "Controller-defined profile/dashboard/plan responses."
+      error: "Authentication, ownership, validation, upload, and AI errors."
+      auth: "Candidate JWT via router-wide protect middleware."
+    target_contract:
+      method: "Independent account API with equivalent user capabilities."
+      notes: "Exact payloads may be newly specified; preserve ownership and privacy behavior."
+    semantic_divergence: []
+  - name: resume-intelligence
+    unit: resumes
+    type: rest
+    stability: may_change
+    source_loc: "backend/src/routes/resume.routes.js:17"
+    contract:
+      method: "GET/POST/PATCH/DELETE"
+      path: |
+        POST /api/resumes/upload
+        POST /api/resumes/chunk-preview (not registered in production)
+        POST /api/resumes/ats-score
+        GET /api/resumes/compare
+        GET /api/resumes
+        DELETE /api/resumes/:id
+        PATCH /api/resumes/:id/default
+        POST /api/resumes/:id/parse
+        POST /api/resumes/:id/ats-score
+        GET /api/resumes/:id/report
+      request: "Multipart resume upload; resume IDs; job description/ATS inputs; comparison IDs."
+      response: "Resume metadata, parsing/ATS results, comparison, or Markdown report."
+      error: "Authentication/ownership, file validation, provider, parsing, and request validation errors."
+      auth: "Candidate JWT via router-wide protect middleware; chunk-preview is development-only."
+    target_contract:
+      method: "Independent resume management and job-match capabilities."
+      notes: "Do not expose a debug chunking route in production; exact file formats and limits must be intentionally specified."
+    semantic_divergence: []
+  - name: interview-configuration
+    unit: interviews
+    type: rest
+    stability: may_change
+    source_loc: "backend/src/routes/interview.routes.js:41"
+    contract:
+      method: "GET/POST/DELETE"
+      path: |
+        GET /api/interviews
+        POST /api/interviews
+        GET /api/interviews/:id
+        POST /api/interviews/:id/generate
+        DELETE /api/interviews/:id
+      request: "Interview role/JD/configuration; optional resume; interview ID for retrieval/generation/deletion."
+      response: "Interview record and generated question set."
+      error: "Authentication/ownership, validation, missing record, and AI generation errors."
+      auth: "Candidate JWT via router-wide protect middleware."
+    target_contract:
+      method: "Independent interview configuration and question-generation API."
+      notes: "Preserve functional controls (question types, count, difficulty, mode, interviewer style, language, resume context) where confirmed by source."
+    semantic_divergence: []
+  - name: interview-session
+    unit: sessions
+    type: rest
+    stability: may_change
+    source_loc: "backend/src/routes/session.routes.js:22"
+    contract:
+      method: "GET/POST/PATCH"
+      path: |
+        GET /api/sessions
+        GET /api/sessions/insights
+        POST /api/sessions/start
+        GET /api/sessions/:id
+        PATCH /api/sessions/:id/state
+        POST /api/sessions/:id/answer
+        POST /api/sessions/:id/complete
+        PATCH /api/sessions/:id/answers/:answerId/notes
+        POST /api/sessions/:id/answers/:answerId/retry
+        POST /api/sessions/:id/retry-evaluations
+        POST /api/sessions/:id/answers/:answerId/retry-evaluation
+        POST /api/sessions/:id/answers/:answerId/feedback-correction
+        POST /api/sessions/:id/follow-ups
+      request: "Interview/session IDs, answers, state sync, notes, retry, feedback correction and follow-up inputs."
+      response: "Session state, per-answer evaluation, final report and historical insights."
+      error: "Authentication/ownership, validation, invalid session state, and AI/evaluation errors."
+      auth: "Candidate JWT via router-wide protect middleware."
+    target_contract:
+      method: "Independent interview-session API implementing the interview and evaluation workflows."
+      notes: "Preserve state recovery, answer/evaluation status and user-visible retry behavior; no legacy wire compatibility requirement."
+    semantic_divergence: []
+  - name: admin-platform
+    unit: admin
+    type: rest
+    stability: may_change
+    source_loc: "backend/src/routes/admin.routes.js:88"
+    contract:
+      method: "GET/POST/PATCH/DELETE"
+      path: |
+        POST /api/admin/auth/login
+        POST /api/admin/auth/logout
+        POST /api/admin/auth/refresh
+        GET /api/admin/auth/me
+        GET /api/admin/stats
+        GET /api/admin/users
+        POST /api/admin/users/bulk
+        GET /api/admin/users/:id
+        PATCH /api/admin/users/:id
+        DELETE /api/admin/users/:id
+        GET /api/admin/interviews
+        DELETE /api/admin/interviews/:id
+        GET /api/admin/sessions
+        DELETE /api/admin/sessions/:id
+        GET /api/admin/resumes
+        DELETE /api/admin/resumes/:id
+        GET/POST /api/admin/templates
+        GET/PATCH/DELETE /api/admin/templates/:id
+        GET /api/admin/prompts
+        GET/PATCH /api/admin/prompts/:id
+        POST /api/admin/prompts/:id/restore
+        GET /api/admin/plans
+        GET /api/admin/plans/stats
+        POST /api/admin/plans
+        GET/PATCH/DELETE /api/admin/plans/:id
+        GET /api/admin/payments/transactions
+        GET /api/admin/payments/stats
+        POST /api/admin/payments/transactions/:id/refund
+        GET /api/admin/payments/webhooks
+        GET/PATCH /api/admin/settings
+        GET /api/admin/analytics/stats
+        GET /api/admin/logs
+      request: "Admin auth, list/filter, create/update/delete, bulk action, prompt restore and refund inputs."
+      response: "Admin/account, operational data and mutation results."
+      error: "Separate admin authentication, role/permission denial, validation and resource errors."
+      auth: "Separate admin JWT; route-specific requirePermission/requireSuperAdmin guards."
+    target_contract:
+      method: "Independent admin API with equivalent operational capabilities."
+      notes: "Re-specify least-privilege roles/permissions and confirm payment-provider integrations; listed records do not prove live checkout."
+    semantic_divergence: []
+  - name: candidate-practice
+    unit: practice
+    type: rest
+    stability: may_change
+    source_loc: "backend/src/routes/practice.routes.js:7"
+    contract:
+      method: "GET/POST/PATCH"
+      path: |
+        GET /api/practice/dashboard
+        GET /api/practice/analytics
+        GET /api/practice/categories
+        GET /api/practice/questions
+        POST /api/practice/questions/:id/submit
+        POST /api/practice/questions/:id/reveal
+        POST /api/practice/questions/:id/hint
+        PATCH /api/practice/questions/:id/progress
+      request: "Filters, question ID, answer, and progress updates."
+      response: "Question content, progress, answer evaluation/reveal, hint and analytics."
+      error: "Candidate auth/role, invalid question/answer and AI/provider errors."
+      auth: "Candidate JWT and candidate-role middleware."
+    target_contract:
+      method: "Independent practice catalog and progress API."
+      notes: "Do not assume arbitrary code execution; the documented practice model is a curated question/resource experience."
+    semantic_divergence: []
+  - name: gamification
+    unit: gamification
+    type: rest
+    stability: may_change
+    source_loc: "backend/src/routes/gamification.routes.js:6"
+    contract:
+      method: "GET"
+      path: |
+        GET /api/gamification/me
+        GET /api/gamification/leaderboard
+      request: "Authenticated candidate context; leaderboard query options are controller-defined."
+      response: "Current user XP/levels/streak/badges and leaderboard data."
+      error: "Authentication and controller-defined data errors."
+      auth: "Candidate authentication middleware."
+    target_contract:
+      method: "Independent gamification summary and leaderboard API."
+      notes: "Preserve privacy/eligibility rules when defining leaderboard behavior."
+    semantic_divergence: []
+  - name: job-applications
+    unit: applications
+    type: rest
+    stability: may_change
+    source_loc: "backend/src/routes/jobApplication.routes.js:7"
+    contract:
+      method: "GET/POST/PATCH/DELETE"
+      path: |
+        GET /api/applications/calendar
+        GET/POST /api/applications
+        GET/PATCH/DELETE /api/applications/:id
+      request: "Application filters, create/update fields and resource ID."
+      response: "Owner-scoped applications, details and calendar events."
+      error: "Candidate auth/role, ownership, validation and invalid linked resume/session errors."
+      auth: "Candidate JWT and candidate-role middleware."
+    target_contract:
+      method: "Independent candidate-owned application tracker."
+      notes: "A stored reminder date is not evidence that notification delivery is scheduled."
+    semantic_divergence: []
+  - name: spaced-repetition
+    unit: review-queue
+    type: rest
+    stability: may_change
+    source_loc: "backend/src/routes/spacedRepetition.routes.js:9"
+    contract:
+      method: "GET/POST"
+      path: |
+        GET /api/review-queue
+        POST /api/review-queue/complete
+      request: "Authenticated user; review completion payload is controller-defined."
+      response: "Due review items and updated scheduling state."
+      error: "Authentication, validation and ownership errors."
+      auth: "Candidate JWT."
+    target_contract:
+      method: "Independent review queue supporting interview/practice recall."
+      notes: "Preserve which source item is being reviewed and the scheduling-state transition."
+    semantic_divergence: []
+  - name: shared-reports
+    unit: reports
+    type: rest
+    stability: may_change
+    source_loc: "backend/src/routes/shareReport.routes.js:11"
+    contract:
+      method: "GET/POST/DELETE"
+      path: |
+        GET /api/reports/public/:token
+        POST /api/reports/sessions/:id/share
+        DELETE /api/reports/sessions/:id/share
+      request: "Public share token or authenticated session ID."
+      response: "Public report or share-link creation/revocation result."
+      error: "Invalid token, auth/ownership or session-not-found errors."
+      auth: "Public lookup is token-based; share management requires candidate JWT."
+    target_contract:
+      method: "Independent report sharing capability."
+      notes: "Specify token entropy, expiration, revocation and fields disclosed before release."
+    semantic_divergence: []
+  - name: communication-coaching
+    unit: communication
+    type: rest
+    stability: may_change
+    source_loc: "backend/src/routes/communicationRound.routes.js:10"
+    contract:
+      method: "GET/POST"
+      path: |
+        POST /api/communication/prompt
+        POST /api/communication/submit
+        GET /api/communication/history
+      request: "Authenticated candidate communication round inputs; exact DTOs are controller-defined."
+      response: "Prompt, evaluated submission and history."
+      error: "Authentication, validation and AI/provider errors."
+      auth: "Candidate JWT."
+    target_contract:
+      method: "Independent communication-practice and history API."
+      notes: "Do not claim voice, pronunciation or speaking-rate analysis unless the new implementation actually captures/processes audio."
+    semantic_divergence: []
+  - name: salary-negotiation
+    unit: salary-negotiation
+    type: rest
+    stability: may_change
+    source_loc: "backend/src/routes/salaryNegotiation.routes.js:9"
+    contract:
+      method: "POST"
+      path: |
+        POST /api/negotiation/turn
+        POST /api/negotiation/evaluate
+      request: "Negotiation scenario and turn/completion payloads; exact DTOs are controller-defined."
+      response: "AI negotiation turn or evaluation."
+      error: "Authentication, validation and AI/provider errors."
+      auth: "Candidate JWT."
+    target_contract:
+      method: "Independent salary-negotiation practice API."
+      notes: "Preserve the practice/evaluation capability, not undocumented exact response text."
+    semantic_divergence: []
+  - name: career-readiness
+    unit: career-intelligence
+    type: rest
+    stability: may_change
+    source_loc: "backend/src/routes/careerIntelligence.routes.js:9"
+    contract:
+      method: "GET/POST"
+      path: |
+        GET /api/career-intelligence/readiness
+        POST /api/career-intelligence/refresh
+        GET /api/career-intelligence/skills
+      request: "Candidate context; refresh has no documented request body."
+      response: "Six-pillar readiness, trend, evidence provenance and normalized skills."
+      error: "Candidate auth/role and persistence/aggregation errors."
+      auth: "Candidate JWT and candidate-role middleware."
+    target_contract:
+      method: "Independent evidence-backed readiness and skill summary API."
+      notes: "Missing evidence is represented distinctly from a zero score in the current feature behavior."
+    semantic_divergence: []
+  - name: career-copilot
+    unit: copilot
+    type: rest
+    stability: may_change
+    source_loc: "backend/src/routes/copilot.routes.js:19"
+    contract:
+      method: "GET/POST"
+      path: |
+        GET /api/copilot/suggestions
+        GET /api/copilot/conversations
+        GET /api/copilot/conversations/:id
+        POST /api/copilot/chat
+        POST /api/copilot/conversations/:id/confirm-action
+      request: "Conversation ID, chat message and confirm/reject decision."
+      response: "Suggested prompts, candidate-grounded conversation, proposed tasks and action result."
+      error: "Candidate auth/role, conversation ownership, rate-limit and AI/provider errors."
+      auth: "Candidate JWT and candidate-role middleware; chat has a dedicated rate limiter."
+    target_contract:
+      method: "Independent career Copilot with user-scoped context and explicit confirmation for mutations."
+      notes: "Treat uploaded/user-authored content as untrusted input and validate model outputs."
+    semantic_divergence: []
+  - name: notifications
+    unit: notifications
+    type: rest
+    stability: may_change
+    source_loc: "backend/src/routes/notification.routes.js:9"
+    contract:
+      method: "GET/PATCH"
+      path: |
+        GET /api/notifications
+        PATCH /api/notifications/:id/read
+      request: "Authenticated user; notification ID to mark read."
+      response: "Notification list/read-state result."
+      error: "Candidate auth/role, ownership and persistence errors."
+      auth: "Candidate JWT and candidate-role middleware."
+    target_contract:
+      method: "Independent notification inbox API."
+      notes: "The existing API/model do not establish email or push transport."
+    semantic_divergence: []
+  - name: technical-assessments
+    unit: assessments
+    type: rest
+    stability: may_change
+    source_loc: "backend/src/routes/assessment.routes.js:9"
+    contract:
+      method: "GET/POST"
+      path: |
+        GET /api/assessments/subjects
+        GET /api/assessments/history
+        POST /api/assessments/start
+        POST /api/assessments/:id/submit
+      request: "Subject/difficulty/duration and selected answers."
+      response: "Assessment questions without answer keys, graded result, accuracy and weak topics."
+      error: "Candidate auth/role, invalid assessment and validation errors."
+      auth: "Candidate JWT and candidate-role middleware."
+    target_contract:
+      method: "Independent timed assessment API for the six currently represented subjects."
+      notes: "Never send correct answer keys before grading; exact question-bank content requires separate content provenance."
+    semantic_divergence: []
+  - name: realtime-interview
+    unit: realtime-interview
+    type: socket
+    stability: may_change
+    source_loc: "backend/src/socket.js:266"
+    contract:
+      method: "Socket.IO events"
+      path: |
+        Client -> server: live_answer {sessionId, questionText, answerText, expectedKeywords?, interviewerPersonality?}
+        Client -> server: join_session {sessionId, isReconnect?}
+        Server -> client: ai_chunk, ai_complete, ai_error, session_synced
+      request: "JWT in Socket.IO handshake; session must belong to the authenticated user and remain active."
+      response: "Streamed feedback chunks, completion/error event, or recovered session state."
+      error: "Authentication rejection, invalid payload, ownership/state failure, rate limit or AI provider failure."
+      auth: "JWT handshake middleware and per-user/per-session rate limits."
+    target_contract:
+      method: "Independent authenticated realtime interview transport."
+      notes: "Preserve session ownership, reconnect state and user-visible stream states; select exact event names only if compatibility is desired."
+    semantic_divergence: []

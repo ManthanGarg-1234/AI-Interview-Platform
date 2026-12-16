@@ -1,0 +1,9 @@
+unit: notifications
+bindings:
+  - type: route-declaration
+    name: "Protected candidate notification router at /api/notifications"
+    source_loc: "backend/src/routes/notification.routes.js:7"
+    target: "Notification list and mark-read handlers"
+    must_appear_in_target: true
+    notes: "No email or push delivery binding is evidenced."
+runtime_config: []

@@ -1,0 +1,16 @@
+unit: practice
+side_effects:
+  - source_loc: "backend/src/routes/practice.routes.js:11"
+    effect: "Record a candidate's answer/progress and expose question reveal and hint actions."
+    must_preserve: true
+  - source_loc: "backend/src/routes/practice.routes.js:14"
+    effect: "Persist progress updates used by practice dashboards and review scheduling."
+    must_preserve: true
+branches:
+  - source_loc: "backend/src/routes/practice.routes.js:12"
+    condition: "Candidate requests an answer reveal."
+    behavior: "Return answer material only through the explicit reveal operation."
+    must_preserve: true
+error_paths: []
+concurrency:
+  model: async

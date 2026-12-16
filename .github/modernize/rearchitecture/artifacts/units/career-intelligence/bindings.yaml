@@ -1,0 +1,9 @@
+unit: career-intelligence
+bindings:
+  - type: route-declaration
+    name: "Protected candidate career-intelligence router at /api/career-intelligence"
+    source_loc: "backend/src/routes/careerIntelligence.routes.js:7"
+    target: "Readiness and skills controller"
+    must_appear_in_target: true
+    notes: "Requires authenticated candidate role."
+runtime_config: []

@@ -1,0 +1,9 @@
+unit: sessions
+bindings:
+  - type: route-declaration
+    name: "Protected session router at /api/sessions"
+    source_loc: "backend/src/routes/session.routes.js:20"
+    target: "Session lifecycle, evaluation and history handlers"
+    must_appear_in_target: true
+    notes: "State sync, retries, notes, correction and adaptive follow-up are separate REST operations."
+runtime_config: []

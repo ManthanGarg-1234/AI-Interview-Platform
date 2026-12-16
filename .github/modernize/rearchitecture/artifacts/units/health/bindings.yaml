@@ -1,0 +1,9 @@
+unit: health
+bindings:
+  - type: route-declaration
+    name: "GET /api/health/live, /ready, and /api/health"
+    source_loc: "backend/src/app.js:137"
+    target: "Express health/readiness handlers"
+    must_appear_in_target: true
+    notes: "Health routes are registered directly on the app before feature routers."
+runtime_config: []

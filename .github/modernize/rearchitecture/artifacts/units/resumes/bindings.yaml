@@ -1,0 +1,9 @@
+unit: resumes
+bindings:
+  - type: route-declaration
+    name: "Protected resume router at /api/resumes"
+    source_loc: "backend/src/routes/resume.routes.js:15"
+    target: "Resume upload/parse/ATS/report controller handlers"
+    must_appear_in_target: true
+    notes: "Upload uses Multer; Cloudinary and AI/PDF processing are configured outside the route."
+runtime_config: []

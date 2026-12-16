@@ -1,0 +1,9 @@
+unit: applications
+bindings:
+  - type: route-declaration
+    name: "Protected candidate application router at /api/applications"
+    source_loc: "backend/src/routes/jobApplication.routes.js:6"
+    target: "Job application and calendar controller"
+    must_appear_in_target: true
+    notes: "CRUD is declared using router.route for root and id routes."
+runtime_config: []

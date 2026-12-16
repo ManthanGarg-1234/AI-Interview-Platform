@@ -1,0 +1,18 @@
+unit: reports
+side_effects:
+  - source_loc: "backend/src/routes/shareReport.routes.js:14"
+    effect: "Create or revoke a public share token for a candidate-owned session."
+    must_preserve: true
+branches:
+  - source_loc: "backend/src/routes/shareReport.routes.js:11"
+    condition: "A public report token is valid and resolves to a shared session."
+    behavior: "Return the public report without requiring candidate authentication."
+    must_preserve: true
+error_paths:
+  - source_loc: "backend/src/routes/shareReport.routes.js:11"
+    trigger: "Token is missing, invalid, revoked or does not resolve to a public report."
+    outcome: "Do not expose a private session report."
+    contract: "Controller-defined not-found/invalid-token response."
+    must_preserve: true
+concurrency:
+  model: async

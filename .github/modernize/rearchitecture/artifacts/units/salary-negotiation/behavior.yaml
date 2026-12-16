@@ -1,0 +1,18 @@
+unit: salary-negotiation
+side_effects:
+  - source_loc: "backend/src/routes/salaryNegotiation.routes.js:9"
+    effect: "Submit negotiation turns for an AI-guided practice response."
+    must_preserve: true
+branches:
+  - source_loc: "backend/src/routes/salaryNegotiation.routes.js:10"
+    condition: "Candidate completes the negotiation exercise."
+    behavior: "Run the evaluation operation separately from an interactive turn."
+    must_preserve: true
+error_paths:
+  - source_loc: "backend/src/routes/salaryNegotiation.routes.js:9"
+    trigger: "AI provider is unavailable or request is invalid."
+    outcome: "Return a failed operation response."
+    contract: "Controller-defined response."
+    must_preserve: true
+concurrency:
+  model: async

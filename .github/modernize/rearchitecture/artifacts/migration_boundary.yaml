@@ -1,0 +1,47 @@
+user_intent:
+  raw_request: "Analyze this application so a new project can be built with the same stack and features and without carrying the original project forward."
+  inferred_acceptance:
+    - "Inventory the current full-stack architecture, declared dependencies, runtime configuration, functional areas, API surfaces, and persistence model."
+    - "Use the analysis as behavior-level input for a separate implementation."
+    - "Do not copy the existing project source into the new project."
+    - "The user has not requested source-code implementation or preservation of the old API wire format."
+  cleanup_required: true
+strategy: full_rewrite
+runtime_reachable:
+  - backend/src/server.js
+  - backend/src/app.js
+  - backend/src/routes/
+  - backend/src/controllers/
+  - backend/src/services/
+  - backend/src/models/
+  - backend/src/middleware/
+  - backend/src/config/
+  - frontend/index.html
+  - frontend/src/main.jsx
+  - frontend/src/App.jsx
+  - frontend/src/pages/
+  - frontend/src/components/
+  - frontend/src/services/
+  - frontend/src/context/
+  - frontend/src/hooks/
+  - frontend/src/store/
+must_rewrite:
+  - path: backend/src/
+    reason: "The requested separate implementation must independently implement the backend behaviors; no original backend source is to be carried into the new project."
+  - path: frontend/src/
+    reason: "The requested separate implementation must independently implement the user-facing behaviors; no original frontend source is to be carried into the new project."
+  - path: backend/package.json
+    reason: "The new backend dependency manifest belongs to the separate implementation."
+  - path: frontend/package.json
+    reason: "The new frontend dependency manifest belongs to the separate implementation."
+  - path: frontend/index.html
+    reason: "A distinct application entry document is required for the new frontend."
+copy_as_is: []
+legacy_allowed_to_remain: []
+defer_cleanup: []
+full_rewrite_reason: "The user explicitly wants to build a new project rather than carry this implementation forward. This is a project-scope decision, not a conclusion that a clean rewrite is legally required or that retaining the original MIT notice is unnecessary."
+implementation_rule: >
+  Treat the current repository as a source of technical facts and behavior requirements only.
+  Implement the new project independently. Do not copy source, tests, comments, literal UI text,
+  brand assets, or bundled content. This boundary does not change the license obligations for
+  distributing the existing project or any copied substantial portions.

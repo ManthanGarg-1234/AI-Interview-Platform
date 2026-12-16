@@ -1,0 +1,9 @@
+unit: review-queue
+bindings:
+  - type: route-declaration
+    name: "Protected review queue router at /api/review-queue"
+    source_loc: "backend/src/routes/spacedRepetition.routes.js:9"
+    target: "Review queue and review completion handlers"
+    must_appear_in_target: true
+    notes: "Routes connect review queue retrieval and completion to persisted SR state."
+runtime_config: []

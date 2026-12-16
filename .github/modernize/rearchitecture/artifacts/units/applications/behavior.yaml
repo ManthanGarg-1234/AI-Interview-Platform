@@ -1,0 +1,16 @@
+unit: applications
+side_effects:
+  - source_loc: "backend/src/routes/jobApplication.routes.js:8"
+    effect: "Create, update, list and delete user-owned job application records."
+    must_preserve: true
+  - source_loc: "backend/src/routes/jobApplication.routes.js:7"
+    effect: "Return calendar events derived from application deadlines/reminders/interview rounds."
+    must_preserve: true
+branches:
+  - source_loc: "backend/src/routes/jobApplication.routes.js:11"
+    condition: "Application references a resume or interview session."
+    behavior: "Keep associations scoped to records owned by the authenticated candidate."
+    must_preserve: true
+error_paths: []
+concurrency:
+  model: async

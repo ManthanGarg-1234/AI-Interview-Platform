@@ -1,0 +1,13 @@
+unit: review-queue
+side_effects:
+  - source_loc: "backend/src/routes/spacedRepetition.routes.js:10"
+    effect: "Mark reviewed interview/practice material and advance its spaced-repetition state."
+    must_preserve: true
+branches:
+  - source_loc: "backend/src/routes/spacedRepetition.routes.js:9"
+    condition: "A candidate requests their review queue."
+    behavior: "Return user-scoped items due for review."
+    must_preserve: true
+error_paths: []
+concurrency:
+  model: async

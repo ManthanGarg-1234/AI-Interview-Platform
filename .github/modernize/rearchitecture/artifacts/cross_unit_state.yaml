@@ -1,0 +1,29 @@
+flows:
+  - name: persisted-interview-recovery-state
+    medium: database
+    key: "Session.currentQuestionIndex, remainingSeconds, reconnectionCount, lastActivityAt"
+    writer:
+      unit: sessions
+      source_loc: "backend/src/controllers/session.controller.js:124"
+    reader:
+      unit: realtime-interview
+      source_loc: "backend/src/socket.js:285"
+    pairing: matched
+    must_preserve: true
+    must_confirm: null
+    verification_hint: "Start a session, persist state, reconnect with join_session, and assert session_synced contains the stored index/timer and reconnect counter."
+    notes: "HTTP state sync and Socket.IO reconnect both read/write persisted Session recovery fields."
+  - name: candidate-access-token-to-socket
+    medium: jwt-claim
+    key: "JWT id claim"
+    writer:
+      unit: authentication
+      source_loc: "backend/src/controllers/auth.controller.js:162"
+    reader:
+      unit: realtime-interview
+      source_loc: "backend/src/socket.js:60"
+    pairing: matched
+    must_preserve: true
+    must_confirm: null
+    verification_hint: "Authenticate the same user through HTTP and Socket.IO; reject missing, expired, inactive, banned or password-invalidated sessions."
+    notes: "The auth API issues/verifies candidate JWTs; Socket.IO independently validates the handshake token and user state."

@@ -1,0 +1,247 @@
+units:
+  - name: health
+    trigger: api
+    trigger_detail: "GET /api/health/live, /api/health/ready, /api/health"
+    source_anchors:
+      - path: backend/src/app.js
+        line: 137
+    exported_signature: []
+    dynamic_entrypoints: []
+    depends_on: []
+    shared_refs: []
+  - name: authentication
+    trigger: api
+    trigger_detail: "Candidate auth REST surface under /api/auth"
+    source_anchors:
+      - path: backend/src/routes/auth.routes.js
+        line: 51
+    exported_signature: []
+    dynamic_entrypoints: []
+    depends_on: []
+    shared_refs: []
+  - name: user-account
+    trigger: api
+    trigger_detail: "Authenticated account/profile REST surface under /api/users"
+    source_anchors:
+      - path: backend/src/routes/user.routes.js
+        line: 28
+    exported_signature: []
+    dynamic_entrypoints: []
+    depends_on:
+      - unit: authentication
+        via: "protect middleware"
+    shared_refs: []
+  - name: resumes
+    trigger: api
+    trigger_detail: "Authenticated resume/upload/ATS REST surface under /api/resumes"
+    source_anchors:
+      - path: backend/src/routes/resume.routes.js
+        line: 17
+    exported_signature: []
+    dynamic_entrypoints: []
+    depends_on:
+      - unit: authentication
+        via: "protect middleware"
+    shared_refs: []
+  - name: interviews
+    trigger: api
+    trigger_detail: "Interview definition and question generation REST surface under /api/interviews"
+    source_anchors:
+      - path: backend/src/routes/interview.routes.js
+        line: 41
+    exported_signature: []
+    dynamic_entrypoints: []
+    depends_on:
+      - unit: authentication
+        via: "protect middleware"
+      - unit: resumes
+        via: "optional resumeId context"
+    shared_refs: []
+  - name: sessions
+    trigger: api
+    trigger_detail: "Interview session, answer, evaluation and history REST surface under /api/sessions"
+    source_anchors:
+      - path: backend/src/routes/session.routes.js
+        line: 22
+    exported_signature: []
+    dynamic_entrypoints: []
+    depends_on:
+      - unit: authentication
+        via: "protect middleware"
+      - unit: interviews
+        via: "session starts from interviewId"
+    shared_refs: []
+  - name: admin
+    trigger: api
+    trigger_detail: "Separate admin authentication and permissioned operations under /api/admin"
+    source_anchors:
+      - path: backend/src/routes/admin.routes.js
+        line: 88
+    exported_signature: []
+    dynamic_entrypoints: []
+    depends_on: []
+    shared_refs: []
+  - name: practice
+    trigger: api
+    trigger_detail: "Candidate practice catalog/progress REST surface under /api/practice"
+    source_anchors:
+      - path: backend/src/routes/practice.routes.js
+        line: 7
+    exported_signature: []
+    dynamic_entrypoints: []
+    depends_on:
+      - unit: authentication
+        via: "protect and candidate-role middleware"
+    shared_refs: []
+  - name: gamification
+    trigger: api
+    trigger_detail: "Candidate gamification and leaderboard under /api/gamification"
+    source_anchors:
+      - path: backend/src/routes/gamification.routes.js
+        line: 6
+    exported_signature: []
+    dynamic_entrypoints: []
+    depends_on:
+      - unit: authentication
+        via: "auth middleware"
+    shared_refs: []
+  - name: applications
+    trigger: api
+    trigger_detail: "Candidate-owned job applications and calendar under /api/applications"
+    source_anchors:
+      - path: backend/src/routes/jobApplication.routes.js
+        line: 7
+    exported_signature: []
+    dynamic_entrypoints: []
+    depends_on:
+      - unit: authentication
+        via: "protect and candidate-role middleware"
+      - unit: resumes
+        via: "application resume association"
+      - unit: sessions
+        via: "application linked session associations"
+    shared_refs: []
+  - name: review-queue
+    trigger: api
+    trigger_detail: "Spaced-repetition review queue under /api/review-queue"
+    source_anchors:
+      - path: backend/src/routes/spacedRepetition.routes.js
+        line: 9
+    exported_signature: []
+    dynamic_entrypoints: []
+    depends_on:
+      - unit: authentication
+        via: "protect middleware"
+      - unit: sessions
+        via: "interview answer review state"
+    shared_refs: []
+  - name: reports
+    trigger: api
+    trigger_detail: "Public session report lookup and owner share-link operations under /api/reports"
+    source_anchors:
+      - path: backend/src/routes/shareReport.routes.js
+        line: 11
+    exported_signature: []
+    dynamic_entrypoints: []
+    depends_on:
+      - unit: sessions
+        via: "shared session report"
+    shared_refs: []
+  - name: communication
+    trigger: api
+    trigger_detail: "Communication-round prompt, response and history under /api/communication"
+    source_anchors:
+      - path: backend/src/routes/communicationRound.routes.js
+        line: 10
+    exported_signature: []
+    dynamic_entrypoints: []
+    depends_on:
+      - unit: authentication
+        via: "protect middleware"
+    shared_refs: []
+  - name: salary-negotiation
+    trigger: api
+    trigger_detail: "Salary negotiation turn and evaluation under /api/negotiation"
+    source_anchors:
+      - path: backend/src/routes/salaryNegotiation.routes.js
+        line: 9
+    exported_signature: []
+    dynamic_entrypoints: []
+    depends_on:
+      - unit: authentication
+        via: "protect middleware"
+    shared_refs: []
+  - name: career-intelligence
+    trigger: api
+    trigger_detail: "Readiness, refresh and evidence-backed skill summary under /api/career-intelligence"
+    source_anchors:
+      - path: backend/src/routes/careerIntelligence.routes.js
+        line: 9
+    exported_signature: []
+    dynamic_entrypoints: []
+    depends_on:
+      - unit: authentication
+        via: "protect and candidate-role middleware"
+      - unit: practice
+        via: "practice evidence"
+      - unit: interviews
+        via: "interview evidence"
+      - unit: resumes
+        via: "resume/ATS evidence"
+    shared_refs: []
+  - name: copilot
+    trigger: api
+    trigger_detail: "Career Copilot suggestions, conversations, chat and confirmed actions under /api/copilot"
+    source_anchors:
+      - path: backend/src/routes/copilot.routes.js
+        line: 19
+    exported_signature: []
+    dynamic_entrypoints: []
+    depends_on:
+      - unit: authentication
+        via: "protect and candidate-role middleware"
+      - unit: career-intelligence
+        via: "candidate career context"
+    shared_refs: []
+  - name: notifications
+    trigger: api
+    trigger_detail: "Candidate notification list and mark-read under /api/notifications"
+    source_anchors:
+      - path: backend/src/routes/notification.routes.js
+        line: 9
+    exported_signature: []
+    dynamic_entrypoints: []
+    depends_on:
+      - unit: authentication
+        via: "protect and candidate-role middleware"
+      - unit: applications
+        via: "application deadlines and interview schedules"
+    shared_refs: []
+  - name: assessments
+    trigger: api
+    trigger_detail: "Technical assessment subjects, history, start and submit under /api/assessments"
+    source_anchors:
+      - path: backend/src/routes/assessment.routes.js
+        line: 9
+    exported_signature: []
+    dynamic_entrypoints: []
+    depends_on:
+      - unit: authentication
+        via: "protect and candidate-role middleware"
+      - unit: career-intelligence
+        via: "assessment skill evidence/mastery"
+    shared_refs: []
+  - name: realtime-interview
+    trigger: handler
+    trigger_detail: "Authenticated Socket.IO events live_answer, join_session and disconnect"
+    source_anchors:
+      - path: backend/src/socket.js
+        line: 266
+    exported_signature: []
+    dynamic_entrypoints: []
+    depends_on:
+      - unit: sessions
+        via: "session ownership and recovery state"
+      - unit: authentication
+        via: "JWT handshake authentication"
+    shared_refs: []

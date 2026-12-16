@@ -1,0 +1,9 @@
+unit: salary-negotiation
+bindings:
+  - type: route-declaration
+    name: "Protected negotiation router at /api/negotiation"
+    source_loc: "backend/src/routes/salaryNegotiation.routes.js:9"
+    target: "Negotiation turn and evaluation handlers"
+    must_appear_in_target: true
+    notes: "Uses AI-backed practice service."
+runtime_config: []

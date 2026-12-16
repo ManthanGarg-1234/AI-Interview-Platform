@@ -1,0 +1,13 @@
+unit: career-intelligence
+side_effects:
+  - source_loc: "backend/src/routes/careerIntelligence.routes.js:10"
+    effect: "Refresh aggregates persisted skill evidence into a new readiness snapshot."
+    must_preserve: true
+branches:
+  - source_loc: "backend/src/routes/careerIntelligence.routes.js:9"
+    condition: "One or more readiness pillars have no qualifying evidence."
+    behavior: "Represent missing evidence as missing/limited rather than silently treating it as a zero score."
+    must_preserve: true
+error_paths: []
+concurrency:
+  model: async

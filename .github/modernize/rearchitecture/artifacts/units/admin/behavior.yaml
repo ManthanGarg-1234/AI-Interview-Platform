@@ -1,0 +1,16 @@
+unit: admin
+side_effects:
+  - source_loc: "backend/src/routes/admin.routes.js:101"
+    effect: "Permissioned administrators can perform bulk user actions and manage platform records."
+    must_preserve: true
+  - source_loc: "backend/src/routes/admin.routes.js:104"
+    effect: "User deletion is restricted to super-admin authorization."
+    must_preserve: true
+branches:
+  - source_loc: "backend/src/routes/admin.routes.js:94"
+    condition: "Request lacks the permission required by the admin route."
+    behavior: "Deny access at the server, independently of frontend route guards."
+    must_preserve: true
+error_paths: []
+concurrency:
+  model: async

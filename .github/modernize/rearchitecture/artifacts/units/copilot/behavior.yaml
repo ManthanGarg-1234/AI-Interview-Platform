@@ -1,0 +1,21 @@
+unit: copilot
+side_effects:
+  - source_loc: "backend/src/routes/copilot.routes.js:22"
+    effect: "Persist candidate-scoped Copilot conversation turns."
+    must_preserve: true
+  - source_loc: "backend/src/routes/copilot.routes.js:23"
+    effect: "Apply learning-plan mutations only after an explicit confirm/reject action."
+    must_preserve: true
+branches:
+  - source_loc: "backend/src/routes/copilot.routes.js:22"
+    condition: "Conversation request exceeds configured rate limit or has no provider."
+    behavior: "Reject with a visible failure instead of returning success-shaped empty AI content."
+    must_preserve: true
+error_paths:
+  - source_loc: "backend/src/routes/copilot.routes.js:22"
+    trigger: "Rate limit, invalid conversation ownership or provider error."
+    outcome: "Return an error and do not apply unconfirmed changes."
+    contract: "Controller-defined error response."
+    must_preserve: true
+concurrency:
+  model: async

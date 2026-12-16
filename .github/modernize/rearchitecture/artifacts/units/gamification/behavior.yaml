@@ -1,0 +1,10 @@
+unit: gamification
+side_effects: []
+branches:
+  - source_loc: "backend/src/routes/gamification.routes.js:7"
+    condition: "Authenticated candidate requests leaderboard data."
+    behavior: "Return leaderboard data through the dedicated gamification surface."
+    must_preserve: true
+error_paths: []
+concurrency:
+  model: async

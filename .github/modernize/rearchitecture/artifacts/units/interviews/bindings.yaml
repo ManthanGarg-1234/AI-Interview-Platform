@@ -1,0 +1,9 @@
+unit: interviews
+bindings:
+  - type: route-declaration
+    name: "Protected interview router at /api/interviews"
+    source_loc: "backend/src/routes/interview.routes.js:39"
+    target: "Interview CRUD and question-generation handlers"
+    must_appear_in_target: true
+    notes: "Create route also applies createValidation and validate."
+runtime_config: []

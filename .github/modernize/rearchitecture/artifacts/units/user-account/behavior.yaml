@@ -1,0 +1,16 @@
+unit: user-account
+side_effects:
+  - source_loc: "backend/src/routes/user.routes.js:29"
+    effect: "Authenticated users can read/update their own profile and dashboard state."
+    must_preserve: true
+  - source_loc: "backend/src/routes/user.routes.js:30"
+    effect: "Avatar upload/removal and profile analysis are exposed as account actions."
+    must_preserve: true
+branches:
+  - source_loc: "backend/src/routes/user.routes.js:35"
+    condition: "Language preferences or weekly preparation-plan task state is changed."
+    behavior: "Persist the candidate's preference or plan update."
+    must_preserve: true
+error_paths: []
+concurrency:
+  model: async

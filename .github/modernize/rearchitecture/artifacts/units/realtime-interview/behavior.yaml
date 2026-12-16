@@ -1,0 +1,21 @@
+unit: realtime-interview
+side_effects:
+  - source_loc: "backend/src/socket.js:274"
+    effect: "Join an authorized interview session room and persist reconnect count/activity when reconnecting."
+    must_preserve: true
+  - source_loc: "backend/src/socket.js:272"
+    effect: "Stream AI feedback chunks and completion/error events for a valid answer."
+    must_preserve: true
+branches:
+  - source_loc: "backend/src/socket.js:155"
+    condition: "Another live answer is streaming or per-user/per-session request limits are exceeded."
+    behavior: "Reject the request with an ai_error event and do not begin a second stream."
+    must_preserve: true
+error_paths:
+  - source_loc: "backend/src/socket.js:249"
+    trigger: "AI stream fails or the socket disconnects."
+    outcome: "Emit a temporary AI error when connected; stop emitting chunks after disconnect."
+    contract: "Socket.IO ai_error string and ai_complete event."
+    must_preserve: true
+concurrency:
+  model: async

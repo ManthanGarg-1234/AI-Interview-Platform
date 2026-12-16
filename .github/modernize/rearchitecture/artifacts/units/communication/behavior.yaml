@@ -1,0 +1,14 @@
+unit: communication
+side_effects:
+  - source_loc: "backend/src/routes/communicationRound.routes.js:11"
+    effect: "Submit a communication-practice response for processing and evaluation."
+    must_preserve: true
+branches: []
+error_paths:
+  - source_loc: "backend/src/routes/communicationRound.routes.js:11"
+    trigger: "Invalid submission or unavailable evaluation provider."
+    outcome: "Return an error rather than showing fabricated feedback."
+    contract: "Controller-defined response."
+    must_preserve: true
+concurrency:
+  model: async

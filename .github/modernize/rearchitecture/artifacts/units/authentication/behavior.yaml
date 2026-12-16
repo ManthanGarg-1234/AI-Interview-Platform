@@ -1,0 +1,18 @@
+unit: authentication
+side_effects:
+  - source_loc: "backend/src/routes/auth.routes.js:51"
+    effect: "Registration and login issue candidate authentication tokens; logout and refresh operate on the candidate session."
+    must_preserve: true
+branches:
+  - source_loc: "backend/src/routes/auth.routes.js:53"
+    condition: "Google OAuth start or callback is used."
+    behavior: "Run the OAuth redirect/callback flow in addition to email/password authentication."
+    must_preserve: true
+error_paths:
+  - source_loc: "backend/src/routes/auth.routes.js:51"
+    trigger: "Invalid registration/login/refresh input or rejected credentials."
+    outcome: "Return validation/authentication failure through the centralized API error contract."
+    contract: "HTTP response details are controller and error-handler defined."
+    must_preserve: true
+concurrency:
+  model: async

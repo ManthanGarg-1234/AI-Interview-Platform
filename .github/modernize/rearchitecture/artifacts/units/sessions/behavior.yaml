@@ -1,0 +1,21 @@
+unit: sessions
+side_effects:
+  - source_loc: "backend/src/routes/session.routes.js:24"
+    effect: "Start an owner-scoped session from an interview and persist answer/session lifecycle state."
+    must_preserve: true
+  - source_loc: "backend/src/routes/session.routes.js:27"
+    effect: "Submit answers for evaluation; session completion produces a result/report."
+    must_preserve: true
+branches:
+  - source_loc: "backend/src/routes/session.routes.js:30"
+    condition: "An answer evaluation fails or feedback is challenged."
+    behavior: "Expose evaluation retry and feedback-correction actions without losing the session."
+    must_preserve: true
+error_paths:
+  - source_loc: "backend/src/routes/session.routes.js:27"
+    trigger: "Invalid session ownership/state or AI evaluation failure."
+    outcome: "Return an error or failed evaluation state; do not mark a failed evaluation complete."
+    contract: "Controller-defined response and evaluationStatus."
+    must_preserve: true
+concurrency:
+  model: async

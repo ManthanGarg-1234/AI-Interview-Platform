@@ -1,0 +1,10 @@
+unit: health
+side_effects: []
+branches:
+  - source_loc: "backend/src/app.js:145"
+    condition: "Readiness check sees MongoDB unavailable or required Redis unavailable."
+    behavior: "Return HTTP 503 with not_ready status and dependency state; liveness remains available."
+    must_preserve: true
+error_paths: []
+concurrency:
+  model: async

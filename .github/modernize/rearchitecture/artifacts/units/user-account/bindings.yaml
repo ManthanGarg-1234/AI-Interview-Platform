@@ -1,0 +1,9 @@
+unit: user-account
+bindings:
+  - type: route-declaration
+    name: "Protected user router at /api/users"
+    source_loc: "backend/src/routes/user.routes.js:26"
+    target: "User/profile/dashboard/preparation-plan controller handlers"
+    must_appear_in_target: true
+    notes: "All routes are behind candidate authentication."
+runtime_config: []

@@ -1,0 +1,21 @@
+unit: interviews
+side_effects:
+  - source_loc: "backend/src/routes/interview.routes.js:42"
+    effect: "Create an owner-scoped interview configuration from role/job-description inputs and optional resume context."
+    must_preserve: true
+  - source_loc: "backend/src/routes/interview.routes.js:44"
+    effect: "Generate and persist the configured interview question set."
+    must_preserve: true
+branches:
+  - source_loc: "backend/src/routes/interview.routes.js:42"
+    condition: "Requested question count/configuration fails validation."
+    behavior: "Reject invalid configuration before interview creation."
+    must_preserve: true
+error_paths:
+  - source_loc: "backend/src/routes/interview.routes.js:44"
+    trigger: "Question-generation provider or validation failure."
+    outcome: "Expose generation failure rather than presenting a completed question set."
+    contract: "Controller/error-handler response."
+    must_preserve: true
+concurrency:
+  model: async

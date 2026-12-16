@@ -1,0 +1,9 @@
+unit: communication
+bindings:
+  - type: route-declaration
+    name: "Protected communication practice router at /api/communication"
+    source_loc: "backend/src/routes/communicationRound.routes.js:10"
+    target: "Prompt, submit and history handlers"
+    must_appear_in_target: true
+    notes: "Current API exposes written round prompt/submission/history; no audio transport is evidenced by these routes."
+runtime_config: []

@@ -1,0 +1,9 @@
+unit: authentication
+bindings:
+  - type: route-declaration
+    name: "Candidate auth router at /api/auth"
+    source_loc: "backend/src/routes/auth.routes.js:51"
+    target: "Auth controller handlers"
+    must_appear_in_target: true
+    notes: "Email/password routes use validation and auth rate limiting; Google OAuth is a redirect/callback binding."
+runtime_config: []

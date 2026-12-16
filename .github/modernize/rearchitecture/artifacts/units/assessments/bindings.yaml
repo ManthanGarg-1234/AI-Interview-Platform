@@ -1,0 +1,9 @@
+unit: assessments
+bindings:
+  - type: route-declaration
+    name: "Protected candidate assessment router at /api/assessments"
+    source_loc: "backend/src/routes/assessment.routes.js:7"
+    target: "Assessment subject/history/start/submit handlers"
+    must_appear_in_target: true
+    notes: "Correct answer indices and explanations are hidden from ordinary model selection."
+runtime_config: []

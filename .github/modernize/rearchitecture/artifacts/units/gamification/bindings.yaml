@@ -1,0 +1,9 @@
+unit: gamification
+bindings:
+  - type: route-declaration
+    name: "Authenticated gamification router at /api/gamification"
+    source_loc: "backend/src/routes/gamification.routes.js:6"
+    target: "Current-user and leaderboard handlers"
+    must_appear_in_target: true
+    notes: "The underlying User model stores XP, level, streak and badges."
+runtime_config: []

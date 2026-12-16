@@ -1,0 +1,21 @@
+unit: resumes
+side_effects:
+  - source_loc: "backend/src/routes/resume.routes.js:17"
+    effect: "Upload stores a user-owned resume document and its file metadata."
+    must_preserve: true
+  - source_loc: "backend/src/routes/resume.routes.js:26"
+    effect: "Resume parsing, job matching, analysis history and report retrieval are exposed to the owner."
+    must_preserve: true
+branches:
+  - source_loc: "backend/src/routes/resume.routes.js:19"
+    condition: "Chunk preview is requested in production."
+    behavior: "Do not register the development-only diagnostic route in production."
+    must_preserve: true
+error_paths:
+  - source_loc: "backend/src/routes/resume.routes.js:17"
+    trigger: "Unsupported, malformed, oversized upload or unavailable parsing/AI provider."
+    outcome: "Reject the operation; do not report a successful analysis."
+    contract: "Upload and provider error details are controller/middleware defined."
+    must_preserve: true
+concurrency:
+  model: async

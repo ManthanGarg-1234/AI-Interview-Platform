@@ -1,0 +1,9 @@
+unit: admin
+bindings:
+  - type: route-declaration
+    name: "Admin router at /api/admin"
+    source_loc: "backend/src/routes/admin.routes.js:94"
+    target: "Admin auth and permissioned platform controllers"
+    must_appear_in_target: true
+    notes: "Router-wide admin auth follows the four admin auth endpoints; granular permission middleware guards operations."
+runtime_config: []

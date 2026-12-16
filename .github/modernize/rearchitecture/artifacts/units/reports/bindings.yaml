@@ -1,0 +1,9 @@
+unit: reports
+bindings:
+  - type: route-declaration
+    name: "Public report lookup and protected share management at /api/reports"
+    source_loc: "backend/src/routes/shareReport.routes.js:11"
+    target: "Public report and share-link handlers"
+    must_appear_in_target: true
+    notes: "Public access is token-based; share creation/revocation is protected."
+runtime_config: []
