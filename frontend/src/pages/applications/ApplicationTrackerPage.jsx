@@ -340,6 +340,7 @@ export default function ApplicationTrackerPage() {
         <div className="flex gap-1 rounded-xl border border-[rgb(var(--cp-border))] p-1" role="group" aria-label="Application display">
           <button type="button" className={`cp-icon-button ${view === 'list' ? 'cp-nav-link-active' : ''}`} aria-label="List view" aria-pressed={view === 'list'} onClick={() => setView('list')}><List size={17} aria-hidden="true" /></button>
           <button type="button" className={`cp-icon-button ${view === 'board' ? 'cp-nav-link-active' : ''}`} aria-label="Kanban view" aria-pressed={view === 'board'} onClick={() => setView('board')}><LayoutGrid size={17} aria-hidden="true" /></button>
+          <button type="button" className={`cp-icon-button ${view === 'calendar' ? 'cp-nav-link-active' : ''}`} aria-label="Calendar view" aria-pressed={view === 'calendar'} onClick={() => setView('calendar')}><CalendarClock size={17} aria-hidden="true" /></button>
         </div>
       </div>
 
@@ -356,6 +357,32 @@ export default function ApplicationTrackerPage() {
         />
       ) : view === 'list' ? (
         <div className="grid gap-3 xl:grid-cols-2">{applications.map(renderApplication)}</div>
+      ) : view === 'calendar' ? (
+        <div className="space-y-3" aria-label="Application calendar schedule">
+          {(() => {
+            const events = [];
+            for (const app of applications) {
+              if (app.deadline) events.push({ date: app.deadline, kind: 'Deadline', label: `${app.companyName} — ${app.jobTitle}` });
+              if (app.reminderAt) events.push({ date: app.reminderAt, kind: 'Follow-up', label: `${app.companyName} — ${app.jobTitle}` });
+              for (const r of app.interviewSchedule || []) {
+                if (r.status !== 'cancelled') events.push({ date: r.scheduledAt, kind: r.roundName, label: `${app.companyName} — ${app.jobTitle}` });
+              }
+            }
+            events.sort((a, b) => new Date(a.date) - new Date(b.date));
+            if (!events.length) {
+              return <Card className="p-6 text-center text-sm text-[var(--cp-text-muted)]">No deadlines, follow-up reminders, or scheduled interview rounds yet.</Card>;
+            }
+            return events.map((ev, idx) => (
+              <Card key={idx} className="p-4 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-semibold text-[var(--cp-text)]">{ev.kind}: {ev.label}</p>
+                  <p className="text-xs text-[var(--cp-text-muted)]">{new Date(ev.date).toLocaleString()}</p>
+                </div>
+                <StatusBadge tone={ev.kind === 'Deadline' ? 'warning' : 'brand'}>{ev.kind}</StatusBadge>
+              </Card>
+            ));
+          })()}
+        </div>
       ) : (
         <div className="grid auto-cols-[minmax(17rem,1fr)] grid-flow-col gap-3 overflow-x-auto pb-3">
           {STATUSES.map((status) => {

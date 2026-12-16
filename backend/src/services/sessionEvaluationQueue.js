@@ -57,6 +57,28 @@ const refreshEvaluationSummary = (session) => {
     suggestion: uniqueText(rows.map((row) => row.suggestion)).join(' '),
   }));
 
+  const confidenceWeights = { high: 3, medium: 2, low: 1 };
+  const confidenceValues = evaluated
+    .map((answer) => confidenceWeights[answer.evaluation?.confidence])
+    .filter(Number.isFinite);
+  const avgConfidenceNum = confidenceValues.length
+    ? confidenceValues.reduce((sum, val) => sum + val, 0) / confidenceValues.length
+    : null;
+  session.evaluationSummary = {
+    evaluatedCount: evaluated.length,
+    insufficientCount: evaluated.filter(
+      (answer) => answer.evaluation?.evidenceSufficiency === 'insufficient',
+    ).length,
+    averageConfidence: avgConfidenceNum === null
+      ? null
+      : avgConfidenceNum >= 2.5
+        ? 'high'
+        : avgConfidenceNum >= 1.5
+          ? 'medium'
+          : 'low',
+    rubricDimensions: session.skillEvaluation,
+  };
+
   if (pending) {
     session.evaluationStatus = 'pending';
     session.overallFeedback = evaluated.length

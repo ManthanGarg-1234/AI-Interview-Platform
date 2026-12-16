@@ -19,7 +19,7 @@ const { evaluateAnswer, generateAdaptiveFollowUp } = require('../services/ai.ser
 const User = require('../models/User.model');
 const { awardActivity } = require('../services/gamification.service');
 const { enqueueSessionEvaluation } = require('../services/sessionEvaluationQueue');
-const { completeSession, retryEvaluation, retryFailedEvaluations, updateAnswerNotes, createAdaptiveFollowUp, flagAnswerFeedback } = require('./session.controller');
+const { completeSession, retryEvaluation, retryFailedEvaluations, updateAnswerNotes, createAdaptiveFollowUp, flagAnswerFeedback, syncSessionState } = require('./session.controller');
 
 describe('session ownership and evaluation retry', () => {
   beforeEach(() => jest.clearAllMocks());
@@ -160,5 +160,24 @@ describe('session ownership and evaluation retry', () => {
       originalScore: 6,
     });
     expect(res.status).toHaveBeenCalledWith(201);
+  });
+
+  test('syncs session question index and remaining seconds for recovery', async () => {
+    const session = { _id: 'session-1', currentQuestionIndex: 0, remainingSeconds: 1800, save: jest.fn().mockResolvedValue() };
+    Session.findOne.mockResolvedValue(session);
+
+    const req = {
+      params: { id: 'session-1' },
+      user: { _id: 'student-1' },
+      body: { currentQuestionIndex: 3, remainingSeconds: 1420 },
+    };
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+
+    await syncSessionState(req, res, jest.fn());
+
+    expect(session.currentQuestionIndex).toBe(3);
+    expect(session.remainingSeconds).toBe(1420);
+    expect(session.save).toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(200);
   });
 });

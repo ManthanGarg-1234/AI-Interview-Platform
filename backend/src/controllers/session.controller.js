@@ -40,9 +40,11 @@ exports.startSession = async (req, res, next) => {
   });
 
   if (existingSession) {
+    existingSession.lastActivityAt = new Date();
+    await existingSession.save();
     return res
       .status(200)
-      .json({ success: true, session: existingSession, resumed: true });
+      .json({ success: true, session: existingSession, interview, resumed: true });
   }
 
   interview.status = "in_progress";
@@ -54,13 +56,17 @@ exports.startSession = async (req, res, next) => {
     answers: [],
     status: "started",
     startedAt: new Date(),
+    lastActivityAt: new Date(),
+    currentQuestionIndex: 0,
+    remainingSeconds: (interview.durationMinutes || 30) * 60,
+    currentDifficulty: interview.difficulty || "intermediate",
   });
 
   res.status(201).json({ success: true, session, interview });
 };
 
 exports.submitAnswer = async (req, res, next) => {
-  const { questionId, answerText, timeTaken, skipped } = req.body;
+  const { questionId, answerText, timeTaken, skipped, currentQuestionIndex, remainingSeconds } = req.body;
 
   const session = await Session.findOne({
     _id: req.params.id,
@@ -93,10 +99,38 @@ exports.submitAnswer = async (req, res, next) => {
     });
   }
 
+  if (Number.isInteger(currentQuestionIndex) && currentQuestionIndex >= 0) {
+    session.currentQuestionIndex = currentQuestionIndex;
+  }
+  if (Number.isFinite(remainingSeconds) && remainingSeconds >= 0) {
+    session.remainingSeconds = Math.floor(remainingSeconds);
+  }
+  session.lastActivityAt = new Date();
   session.status = "in_progress";
   await session.save();
 
   res.status(200).json({ success: true, message: "Answer saved.", session });
+};
+
+exports.syncSessionState = async (req, res, next) => {
+  const session = await Session.findOne({
+    _id: req.params.id,
+    userId: req.user._id,
+    status: { $in: ["started", "in_progress"] },
+  });
+  if (!session) return next(new AppError("Active session not found.", 404));
+
+  const { currentQuestionIndex, remainingSeconds } = req.body || {};
+  if (Number.isInteger(currentQuestionIndex) && currentQuestionIndex >= 0) {
+    session.currentQuestionIndex = currentQuestionIndex;
+  }
+  if (Number.isFinite(remainingSeconds) && remainingSeconds >= 0) {
+    session.remainingSeconds = Math.floor(remainingSeconds);
+  }
+  session.lastActivityAt = new Date();
+  await session.save();
+
+  res.status(200).json({ success: true, session });
 };
 
 exports.completeSession = async (req, res, next) => {
@@ -205,7 +239,42 @@ exports.getSessionById = async (req, res, next) => {
   if (session.answers.some((answer) => answer.evaluationStatus === "pending")) {
     enqueueSessionEvaluation(session._id);
   }
-  res.status(200).json({ success: true, session });
+
+  let historicalComparison = null;
+  if (session.status === "completed" && session.overallScore != null && typeof Session.find === "function") {
+    try {
+      const previous = await Session.find({
+        userId: req.user._id,
+        _id: { $ne: session._id },
+        status: "completed",
+        overallScore: { $ne: null },
+        evaluationStatus: { $ne: "failed" },
+      })
+        .sort("-completedAt")
+        .limit(10)
+        .populate({ path: "interviewId", select: "jobTitle questionTypes" })
+        .lean();
+
+      const targetTitle = String(session.interviewId?.jobTitle || "").toLowerCase().trim();
+      const match = previous.find((entry) =>
+        String(entry.interviewId?.jobTitle || "").toLowerCase().trim() === targetTitle,
+      ) || previous[0];
+
+      if (match) {
+        historicalComparison = {
+          previousSessionId: match._id,
+          previousScore: match.overallScore,
+          scoreDelta: session.overallScore - match.overallScore,
+          previousDate: match.completedAt || match.createdAt,
+          sameRole: String(match.interviewId?.jobTitle || "").toLowerCase().trim() === targetTitle,
+        };
+      }
+    } catch {
+      // Optional comparison; never fail session fetch
+    }
+  }
+
+  res.status(200).json({ success: true, session, historicalComparison });
 };
 
 exports.updateAnswerNotes = async (req, res, next) => {
@@ -398,12 +467,15 @@ exports.createAdaptiveFollowUp = async (req, res, next) => {
   question.followUpAnswerId = answer._id;
   await interview.save();
   try {
+    const activeDifficulty = session.currentDifficulty || interview.difficulty || "intermediate";
     const result = await generateAdaptiveFollowUp({
       question: question.questionText,
       answer: answer.answerText.slice(0, 12000),
       category: question.category,
       language: interview.interviewLanguage,
-      difficulty: interview.difficulty,
+      difficulty: activeDifficulty,
+      interviewMode: interview.interviewMode || "standard",
+      interviewerPersonality: interview.interviewerPersonality || "balanced",
       previousQuestions: (interview.questions || []).map((q) => q.questionText),
     });
     const normalizedNew = String(result.questionText || "").trim().toLowerCase();
@@ -420,20 +492,25 @@ exports.createAdaptiveFollowUp = async (req, res, next) => {
       });
     }
     const levels = ["beginner", "intermediate", "advanced"];
-    const selectedLevel = levels.indexOf(
-      interview.difficulty || "intermediate",
-    );
+    const selectedLevel = levels.indexOf(activeDifficulty);
     const generatedLevel = levels.indexOf(result.difficulty);
+    const maxStep = interview.adaptiveDifficultyEnabled === true ? Math.min(2, selectedLevel + 1) : selectedLevel;
     const boundedLevel =
       levels[
         Math.max(
           0,
           Math.min(
-            selectedLevel,
+            maxStep,
             generatedLevel < 0 ? selectedLevel : generatedLevel,
           ),
         )
       ];
+    if (interview.adaptiveDifficultyEnabled === true && boundedLevel !== session.currentDifficulty) {
+      session.currentDifficulty = boundedLevel;
+      if (typeof session.save === "function") {
+        await session.save();
+      }
+    }
     const child = {
       questionText: result.questionText,
       category: question.category,

@@ -61,6 +61,48 @@ const resumeSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
+    versionGroupId: {
+      type: String,
+      index: true,
+      default: null,
+    },
+    versionNumber: {
+      type: Number,
+      default: 1,
+      min: 1,
+    },
+    versionLabel: {
+      type: String,
+      trim: true,
+      maxlength: 80,
+      default: 'v1',
+    },
+    parentResumeId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Resume',
+      default: null,
+    },
+    targetRole: {
+      type: String,
+      trim: true,
+      maxlength: 120,
+      default: '',
+    },
+    analysisHistory: {
+      type: [
+        {
+          jobTitle: { type: String, default: '' },
+          jobDescriptionHash: { type: String, default: '' },
+          atsScore: { type: Number, min: 0, max: 100 },
+          matchedKeywords: { type: [String], default: [] },
+          missingKeywords: { type: [String], default: [] },
+          summary: { type: String, default: '' },
+          bulletRewrites: { type: [mongoose.Schema.Types.Mixed], default: [] },
+          evaluatedAt: { type: Date, default: Date.now },
+        },
+      ],
+      default: [],
+    },
   },
   { timestamps: true }
 );

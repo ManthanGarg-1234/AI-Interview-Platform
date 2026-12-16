@@ -4,6 +4,7 @@ const controller = require('../controllers/jobApplication.controller');
 
 const router = express.Router();
 router.use(protect, restrictTo('candidate'));
+router.get('/calendar', controller.getCalendarEvents);
 router.route('/')
   .get(controller.getApplications)
   .post(controller.createApplication);

@@ -21,6 +21,7 @@ export default function SessionResultPage() {
   const darkMode = theme === 'dark';
   const { id } = useParams();
   const [session, setSession] = useState(null);
+  const [historicalComparison, setHistoricalComparison] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [expandedAnswer, setExpandedAnswer] = useState(null);
@@ -47,7 +48,10 @@ export default function SessionResultPage() {
     setLoadError('');
     sessionAPI.getById(id)
       .then(({ data }) => {
-        if (active) setSession(data.session);
+        if (active) {
+          setSession(data.session);
+          setHistoricalComparison(data.historicalComparison || null);
+        }
       })
       .catch((err) => {
         if (!active) return;
@@ -304,6 +308,23 @@ export default function SessionResultPage() {
         </div>
       </div>
 
+      {/* Historical Comparison */}
+      {historicalComparison && (
+        <div className="card p-4 flex flex-wrap items-center justify-between gap-3 border border-brand-500/20">
+          <div>
+            <p className="text-xs uppercase tracking-wide text-slate-400">
+              {historicalComparison.sameRole ? 'Comparison vs Previous Same-Role Session' : 'Comparison vs Previous Session'}
+            </p>
+            <p className="text-sm text-white mt-0.5">
+              Previous score: <strong>{historicalComparison.previousScore}%</strong> ({new Date(historicalComparison.previousDate).toLocaleDateString()})
+            </p>
+          </div>
+          <span className={`badge ${historicalComparison.scoreDelta >= 0 ? 'badge-success' : 'badge-warning'}`}>
+            {historicalComparison.scoreDelta >= 0 ? `+${historicalComparison.scoreDelta}%` : `${historicalComparison.scoreDelta}%`} change
+          </span>
+        </div>
+      )}
+
       {/* Recommended Resources */}
       {session.recommendedResources?.length > 0 && (
         <div className="card cp-result-resources p-6">
@@ -382,9 +403,31 @@ export default function SessionResultPage() {
                       </div>
                     )}
                     {answer.evaluation && <>
-                      <p className="text-xs uppercase text-slate-500">Result: <span className="text-slate-300 normal-case">{answer.evaluation.status?.replace('_', ' ')}</span></p>
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <span className="uppercase text-slate-500">Result: <span className="text-slate-300 normal-case">{answer.evaluation.status?.replace('_', ' ')}</span></span>
+                        {answer.evaluation.confidence && (
+                          <span className="badge badge-slate capitalize">Confidence: {answer.evaluation.confidence}</span>
+                        )}
+                        {answer.evaluation.evidenceSufficiency === 'insufficient' && (
+                          <span className="badge badge-warning">Insufficient evidence in answer</span>
+                        )}
+                      </div>
                       {answer.evaluation.starEvaluation && <section aria-label="STAR feedback" className="rounded-lg border border-accent-500/20 bg-accent-500/5 p-3"><h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--cp-accent-ink)]">STAR feedback</h4><div className="grid gap-3 sm:grid-cols-2">{[['Situation', answer.evaluation.starEvaluation.situation], ['Task', answer.evaluation.starEvaluation.task], ['Action', answer.evaluation.starEvaluation.action], ['Result', answer.evaluation.starEvaluation.result]].map(([label, item]) => <div key={label}><p className="text-sm font-medium text-white">{label} · {item.status}</p><p className="mt-1 text-xs text-slate-400">{item.evidence ? `Evidence: “${item.evidence}”` : 'No supporting detail found in the answer.'}</p><p className="mt-1 text-xs text-slate-300">{item.suggestion}</p></div>)}</div></section>}
                       {[['Strengths', answer.evaluation.strengths], ['Mistakes', answer.evaluation.inaccuracies?.map((x) => typeof x === 'string' ? x : `${x.claim}: ${x.correction}`)], ['Missing concepts', answer.evaluation.missingConcepts], ['Practice next', answer.evaluation.followUpRecommendations]].map(([label, items]) => items?.length > 0 && <div key={label}><p className="text-xs uppercase text-slate-500 mb-1">{label}</p><ul className="list-disc pl-5 text-sm text-slate-300">{items.map((x, n) => <li key={n}>{typeof x === 'string' ? x : JSON.stringify(x)}</li>)}</ul></div>)}
+                      {answer.evaluation.modelAnswerComparison && (
+                        <div className="p-3 rounded-lg bg-surface-elevated border border-surface-border space-y-2">
+                          <p className="text-xs uppercase text-slate-400 font-semibold">Model-Answer Comparison</p>
+                          {answer.evaluation.modelAnswerComparison.alignmentSummary && <p className="text-xs text-slate-300">{answer.evaluation.modelAnswerComparison.alignmentSummary}</p>}
+                          <div className="grid sm:grid-cols-2 gap-3 text-xs">
+                            {answer.evaluation.modelAnswerComparison.keyPointsCovered?.length > 0 && (
+                              <div><p className="text-emerald-400 font-medium mb-1">Covered</p><ul className="list-disc pl-4 text-slate-300">{answer.evaluation.modelAnswerComparison.keyPointsCovered.map((pt, idx) => <li key={idx}>{pt}</li>)}</ul></div>
+                            )}
+                            {answer.evaluation.modelAnswerComparison.keyPointsMissed?.length > 0 && (
+                              <div><p className="text-amber-400 font-medium mb-1">Missed</p><ul className="list-disc pl-4 text-slate-300">{answer.evaluation.modelAnswerComparison.keyPointsMissed.map((pt, idx) => <li key={idx}>{pt}</li>)}</ul></div>
+                            )}
+                          </div>
+                        </div>
+                      )}
                       {answer.evaluation.improvedAnswer && <div className="p-3 rounded-lg bg-emerald-500/5 border border-emerald-500/20"><p className="text-xs text-emerald-300 mb-1 uppercase">Example improved answer</p><p className="text-sm text-slate-200 whitespace-pre-wrap">{answer.evaluation.improvedAnswer}</p><p className="text-xs text-slate-500 mt-2">Adapt this to your own knowledge and experience.</p></div>}
                     </>}
                     {answer.evaluationStatus === 'failed' && <button type="button" className="btn-secondary text-xs" disabled={retryingAll} onClick={async () => { try { await sessionAPI.retryEvaluation(id, answer._id); await reload(); toast.success('Evaluation queued.'); } catch (error) { toast.error(error.response?.data?.message || 'Evaluation could not be queued.'); } }}>Retry evaluation</button>}

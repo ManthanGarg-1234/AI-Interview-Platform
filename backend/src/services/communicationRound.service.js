@@ -31,10 +31,61 @@ async function generateCommunicationPrompt({ mode = 'gd', topicHint = '', role =
   }
 }
 
-async function evaluateCommunicationSubmission({ mode = 'gd', promptContext = '', submissionText = '' }) {
+const FILLER_PATTERNS = [
+  'um', 'uh', 'like', 'basically', 'actually', 'literally', 'you know', 'sort of', 'kind of', 'honestly',
+];
+
+function analyzeSpeechTextMetrics(submissionText = '', durationSeconds = null) {
+  const clean = String(submissionText || '').trim();
+  const words = clean.toLowerCase().match(/[a-z0-9']+/g) || [];
+  const wordCount = words.length;
+
+  const fillerCounts = {};
+  let totalFillers = 0;
+  const lower = clean.toLowerCase();
+  for (const filler of FILLER_PATTERNS) {
+    const regex = new RegExp(`\\b${filler.replace(/\s+/g, '\\s+')}\\b`, 'gi');
+    const matches = lower.match(regex);
+    if (matches?.length) {
+      fillerCounts[filler] = matches.length;
+      totalFillers += matches.length;
+    }
+  }
+
+  const stopWords = new Set(['the', 'and', 'for', 'with', 'that', 'this', 'from', 'have', 'will', 'your', 'are', 'was', 'were', 'been', 'being', 'about', 'into', 'they', 'their', 'would', 'could', 'should', 'there', 'which', 'when', 'what']);
+  const wordFreq = new Map();
+  for (const w of words) {
+    if (w.length < 4 || stopWords.has(w)) continue;
+    wordFreq.set(w, (wordFreq.get(w) || 0) + 1);
+  }
+  const repeatedWords = [...wordFreq.entries()]
+    .filter(([, count]) => count >= 3)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 6)
+    .map(([word, count]) => ({ word, count }));
+
+  const validDuration = Number.isFinite(Number(durationSeconds)) && Number(durationSeconds) >= 5
+    ? Number(durationSeconds)
+    : null;
+  const speakingPaceWpm = validDuration
+    ? Math.round((wordCount / validDuration) * 60)
+    : null;
+
+  return {
+    wordCount,
+    totalFillers,
+    fillerWords: Object.entries(fillerCounts).map(([word, count]) => ({ word, count })),
+    repeatedWords,
+    speakingPaceWpm,
+    audioPipelineNote: 'Pronunciation analysis is not claimed because only text/transcript input is evaluated.',
+  };
+}
+
+async function evaluateCommunicationSubmission({ mode = 'gd', promptContext = '', submissionText = '', durationSeconds = null }) {
   const cleanText = String(submissionText || '').trim();
+  const speechMetrics = analyzeSpeechTextMetrics(cleanText, durationSeconds);
   if (!cleanText) {
-    return { score: 0, feedback: 'No response provided.', strengths: [], improvements: ['Write a complete response before submitting.'] };
+    return { score: 0, feedback: 'No response provided.', strengths: [], improvements: ['Write a complete response before submitting.'], speechMetrics };
   }
 
   if (!isGroqConfigured()) {
@@ -74,6 +125,7 @@ async function evaluateCommunicationSubmission({ mode = 'gd', promptContext = ''
       strengths: Array.isArray(parsed.strengths) ? parsed.strengths.slice(0, 4) : [],
       improvements: Array.isArray(parsed.improvements) ? parsed.improvements.slice(0, 4) : [],
       polishedVersion: String(parsed.polishedVersion || ''),
+      speechMetrics,
     };
   } catch (err) {
     if (err instanceof AppError) throw err;
@@ -84,4 +136,5 @@ async function evaluateCommunicationSubmission({ mode = 'gd', promptContext = ''
 module.exports = {
   generateCommunicationPrompt,
   evaluateCommunicationSubmission,
+  analyzeSpeechTextMetrics,
 };

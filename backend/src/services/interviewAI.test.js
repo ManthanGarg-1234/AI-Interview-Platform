@@ -46,5 +46,8 @@ describe('interview AI services', () => {
     groq.chat.completions.create.mockResolvedValueOnce({ choices: [{ message: { content: JSON.stringify({ ...base, starEvaluation }) } }] });
     const technical = await evaluateAnswer({ questionText: 'Explain a hash map.', answerText: 'I made a change.', jobTitle: 'Engineer', category: 'technical' });
     expect(technical.starEvaluation).toBeUndefined();
+    expect(technical.evidenceSufficiency).toBe('insufficient');
+    expect(technical.confidence).toBe('low');
+    expect(technical.modelAnswerComparison).toBeDefined();
   });
 });

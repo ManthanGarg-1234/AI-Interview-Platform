@@ -40,8 +40,11 @@ const SessionHistoryPage   = lazy(() => import('@/pages/session/SessionHistoryPa
 const ResumesPage          = lazy(() => import('@/pages/resume/ResumesPage'));
 const ProfilePage          = lazy(() => import('@/pages/profile/ProfilePage'));
 const CodingPracticePage   = lazy(() => import('@/pages/practice/CodingPracticePage'));
+const TechnicalAssessmentPage = lazy(() => import('@/pages/practice/TechnicalAssessmentPage'));
 const ApplicationTrackerPage = lazy(() => import('@/pages/applications/ApplicationTrackerPage'));
 const JobMatchExplorerPage = lazy(() => import('@/pages/career/JobMatchExplorerPage'));
+const PlacementReadinessPage = lazy(() => import('@/pages/career/PlacementReadinessPage'));
+const CareerCopilotPage = lazy(() => import('@/pages/career/CareerCopilotPage'));
 const PublicReportPage     = lazy(() => import('@/pages/PublicReportPage'));
 
 // ─── Admin Pages ──────────────────────────────────────────────────
@@ -192,9 +195,12 @@ export default function App() {
         <Route path="/resumes"                      element={<ResumesPage />} />
         <Route path="/profile"                      element={<ProfilePage />} />
         <Route path="/student/coding-practice"       element={<CandidateRoute><CodingPracticePage /></CandidateRoute>} />
+        <Route path="/assessments"                   element={<CandidateRoute><TechnicalAssessmentPage /></CandidateRoute>} />
         <Route path="/applications"                  element={<CandidateRoute><ApplicationTrackerPage /></CandidateRoute>} />
         <Route path="/job-match"                     element={<CandidateRoute><JobMatchExplorerPage /></CandidateRoute>} />
         <Route path="/skill-gaps"                    element={<CandidateRoute><JobMatchExplorerPage mode="skills" /></CandidateRoute>} />
+        <Route path="/readiness"                     element={<CandidateRoute><PlacementReadinessPage /></CandidateRoute>} />
+        <Route path="/copilot"                       element={<CandidateRoute><CareerCopilotPage /></CandidateRoute>} />
       </Route>
 
       {/* ── 404 fallback ─────────────────────────── */}

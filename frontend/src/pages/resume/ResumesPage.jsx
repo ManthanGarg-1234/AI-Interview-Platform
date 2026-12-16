@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Upload, FileText, Trash2, Star, Loader2, CheckCircle,
   AlertCircle, ExternalLink, ChevronDown, ChevronUp,
-  Cpu, Briefcase, Code2, GraduationCap, RefreshCw, X,
+  Cpu, Briefcase, Code2, GraduationCap, RefreshCw, X, Download, GitCompare,
 } from 'lucide-react';
 import { resumeAPI } from '@/services/api';
 import toast from 'react-hot-toast';
@@ -310,6 +310,41 @@ export default function ResumesPage() {
   const [deleting, setDeleting] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [expanded, setExpanded] = useState(null); // resume._id or null
+  const [compareLeft, setCompareLeft] = useState('');
+  const [compareRight, setCompareRight] = useState('');
+  const [comparison, setComparison] = useState(null);
+  const [comparing, setComparing] = useState(false);
+
+  const handleCompare = async () => {
+    if (!compareLeft || !compareRight || compareLeft === compareRight) {
+      toast.error('Select two different resume versions to compare.');
+      return;
+    }
+    setComparing(true);
+    try {
+      const { data } = await resumeAPI.compare(compareLeft, compareRight);
+      setComparison(data.comparison);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not compare resumes.');
+    } finally {
+      setComparing(false);
+    }
+  };
+
+  const handleDownloadReport = async (resume) => {
+    try {
+      const res = await resumeAPI.downloadReport(resume._id);
+      const blob = new Blob([res.data], { type: 'text/markdown' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `resume-analysis-${resume.versionLabel || 'v1'}.md`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      toast.error('Could not download analysis report.');
+    }
+  };
 
   const fetchResumes = () => {
     resumeAPI.getAll()
@@ -447,6 +482,50 @@ export default function ResumesPage() {
         </div>
       ) : (
         <div className="space-y-3">
+          {resumes.length >= 2 && (
+            <div className="card p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm font-semibold text-white flex items-center gap-2">
+                  <GitCompare className="w-4 h-4 text-brand-400" /> Compare Resume Versions
+                </p>
+              </div>
+              <div className="grid sm:grid-cols-3 gap-2">
+                <select aria-label="Baseline resume version" className="form-input text-xs" value={compareLeft} onChange={(e) => setCompareLeft(e.target.value)}>
+                  <option value="">Select baseline version...</option>
+                  {resumes.map((r) => (
+                    <option key={r._id} value={r._id}>{r.versionLabel || `v${r.versionNumber || 1}`} — {r.originalName}</option>
+                  ))}
+                </select>
+                <select aria-label="Updated resume version" className="form-input text-xs" value={compareRight} onChange={(e) => setCompareRight(e.target.value)}>
+                  <option value="">Select updated version...</option>
+                  {resumes.map((r) => (
+                    <option key={r._id} value={r._id}>{r.versionLabel || `v${r.versionNumber || 1}`} — {r.originalName}</option>
+                  ))}
+                </select>
+                <button type="button" onClick={handleCompare} disabled={comparing} className="btn-secondary text-xs justify-center">
+                  {comparing ? 'Comparing...' : 'Compare Versions'}
+                </button>
+              </div>
+              {comparison && (
+                <div className="p-3 rounded-xl bg-surface-elevated border border-surface-border text-xs space-y-1.5">
+                  <p className="text-white font-medium">
+                    {comparison.left.versionLabel} ({comparison.left.atsScore ?? 'N/A'}/100) → {comparison.right.versionLabel} ({comparison.right.atsScore ?? 'N/A'}/100)
+                    {comparison.scoreDelta != null && (
+                      <span className={`ml-2 badge ${comparison.scoreDelta >= 0 ? 'badge-success' : 'badge-warning'}`}>
+                        {comparison.scoreDelta >= 0 ? `+${comparison.scoreDelta}` : comparison.scoreDelta} pts
+                      </span>
+                    )}
+                  </p>
+                  {comparison.addedSkills?.length > 0 && (
+                    <p className="text-emerald-300">Added skills: {comparison.addedSkills.join(', ')}</p>
+                  )}
+                  {comparison.removedSkills?.length > 0 && (
+                    <p className="text-amber-300">Removed skills: {comparison.removedSkills.join(', ')}</p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
           <p className="text-slate-400 text-sm">{resumes.length} resume{resumes.length !== 1 ? 's' : ''}</p>
           <AnimatePresence>
             {resumes.map((resume) => {
@@ -471,6 +550,7 @@ export default function ResumesPage() {
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2 mb-1">
                           <p className="font-medium text-white text-sm truncate">{resume.originalName}</p>
+                          <span className="badge badge-slate text-xs">{resume.versionLabel || `v${resume.versionNumber || 1}`}</span>
                           {resume.isDefault && (
                             <span className="badge bg-amber-600/20 text-amber-300 border-amber-500/30">
                               <Star className="w-3 h-3" /> Default
@@ -516,6 +596,15 @@ export default function ResumesPage() {
                           {isOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                         </button>
                       )}
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadReport(resume)}
+                        className="btn-ghost p-2"
+                        title="Download analysis report"
+                        aria-label={`Download analysis report for ${resume.originalName}`}
+                      >
+                        <Download className="w-4 h-4" />
+                      </button>
                       <a href={`https://docs.google.com/viewer?url=${encodeURIComponent(resume.fileUrl)}`} target="_blank" rel="noreferrer"
                         className="btn-ghost p-2" title="View file">
                         <ExternalLink className="w-4 h-4" />

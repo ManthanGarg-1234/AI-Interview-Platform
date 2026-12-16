@@ -35,6 +35,20 @@ const QUESTION_TYPES = [
   { value: 'culture_fit', label: 'Culture Fit',   color: 'rose' },
 ];
 
+const INTERVIEW_MODES = [
+  { value: 'standard', label: 'Standard', sub: 'Balanced pacing & depth' },
+  { value: 'deep_dive', label: 'Deep Dive', sub: 'Architecture & edge cases' },
+  { value: 'rapid_fire', label: 'Rapid Fire', sub: 'Concise recall & breadth' },
+  { value: 'panel', label: 'Panel', sub: 'Multi-angle assessment' },
+];
+
+const INTERVIEWER_PERSONALITIES = [
+  { value: 'balanced', label: 'Balanced', sub: 'Objective & clear' },
+  { value: 'friendly_mentor', label: 'Friendly Mentor', sub: 'Supportive & encouraging' },
+  { value: 'strict_faang', label: 'Strict FAANG', sub: 'High-bar & rigorous' },
+  { value: 'pragmatic_lead', label: 'Pragmatic Lead', sub: 'Production-focused' },
+];
+
 export default function NewInterviewPage() {
   const reducedMotion = useReducedMotion();
   const navigate = useNavigate();
@@ -45,6 +59,9 @@ export default function NewInterviewPage() {
   const [selectedTypes, setSelectedTypes] = useState(['technical', 'behavioral']);
   const [experienceLevel, setExperienceLevel] = useState('mid');
   const [difficulty, setDifficulty] = useState('intermediate');
+  const [interviewMode, setInterviewMode] = useState('standard');
+  const [interviewerPersonality, setInterviewerPersonality] = useState('balanced');
+  const [adaptiveDifficultyEnabled, setAdaptiveDifficultyEnabled] = useState(true);
   const [durationMinutes, setDurationMinutes] = useState(30);
   const [interviewLanguage, setInterviewLanguage] = useState('English');
   const [explanationLanguage, setExplanationLanguage] = useState('English');
@@ -87,7 +104,8 @@ export default function NewInterviewPage() {
         experienceLevel,
         questionTypes: selectedTypes,
         resumeId: selectedResume,
-        difficulty, durationMinutes, interviewLanguage, explanationLanguage,
+        difficulty, interviewMode, interviewerPersonality, adaptiveDifficultyEnabled,
+        durationMinutes, interviewLanguage, explanationLanguage,
       });
       const interviewId = createData.interview._id;
 
@@ -239,6 +257,40 @@ export default function NewInterviewPage() {
                 <div className="flex justify-between text-xs text-slate-500 mt-1"><span>3</span><span>20</span></div>
               </div>
               <div className="grid sm:grid-cols-2 gap-4"><label><span className="form-label">Interview difficulty</span><select className="form-input" value={difficulty} onChange={(e) => setDifficulty(e.target.value)}><option value="beginner">Beginner</option><option value="intermediate">Intermediate</option><option value="advanced">Advanced</option></select></label><label><span className="form-label">Duration: {durationMinutes} minutes</span><input aria-label="Interview duration in minutes" type="range" min="10" max="90" step="5" className="w-full accent-brand-500 mt-3" value={durationMinutes} onChange={(e) => setDurationMinutes(Number(e.target.value))} /></label><label><span className="form-label">Interview language</span><select className="form-input" value={interviewLanguage} onChange={(e) => setInterviewLanguage(e.target.value)}>{['English', 'Hindi', 'Punjabi'].map((language) => <option key={language}>{language}</option>)}</select></label><label><span className="form-label">Feedback language</span><select className="form-input" value={explanationLanguage} onChange={(e) => setExplanationLanguage(e.target.value)}>{['English', 'Hindi', 'Punjabi'].map((language) => <option key={language}>{language}</option>)}</select></label></div>
+
+              <div>
+                <label className="form-label">Interview Mode</label>
+                <div className="grid grid-cols-2 gap-2 mt-2">
+                  {INTERVIEW_MODES.map(({ value, label, sub }) => (
+                    <button key={value} type="button" aria-pressed={interviewMode === value} onClick={() => setInterviewMode(value)}
+                      className={`p-3 rounded-xl border text-left transition-all ${interviewMode === value ? 'border-brand-500 bg-brand-600/20 text-white' : 'border-surface-border bg-surface hover:border-slate-500 text-slate-400'}`}>
+                      <p className="text-sm font-semibold">{label}</p>
+                      <p className="text-xs text-slate-500 mt-0.5">{sub}</p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="form-label">Interviewer Personality</label>
+                <div className="grid grid-cols-2 gap-2 mt-2">
+                  {INTERVIEWER_PERSONALITIES.map(({ value, label, sub }) => (
+                    <button key={value} type="button" aria-pressed={interviewerPersonality === value} onClick={() => setInterviewerPersonality(value)}
+                      className={`p-3 rounded-xl border text-left transition-all ${interviewerPersonality === value ? 'border-brand-500 bg-brand-600/20 text-white' : 'border-surface-border bg-surface hover:border-slate-500 text-slate-400'}`}>
+                      <p className="text-sm font-semibold">{label}</p>
+                      <p className="text-xs text-slate-500 mt-0.5">{sub}</p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <label className="flex items-center justify-between gap-3 p-3 rounded-xl border border-surface-border bg-surface cursor-pointer">
+                <span>
+                  <span className="block text-sm font-semibold text-white">Adaptive difficulty</span>
+                  <span className="block text-xs text-slate-400">Adjust follow-up depth based on your answers</span>
+                </span>
+                <input type="checkbox" className="h-4 w-4 accent-brand-500" checked={adaptiveDifficultyEnabled} onChange={(e) => setAdaptiveDifficultyEnabled(e.target.checked)} />
+              </label>
             </motion.div>
           )}
 
@@ -318,6 +370,9 @@ export default function NewInterviewPage() {
                 { label: 'Question Types', value: selectedTypes.join(', ') },
                 { label: 'Number of Questions', value: numberOfQuestions },
                 { label: 'Difficulty', value: difficulty },
+                { label: 'Interview Mode', value: INTERVIEW_MODES.find((m) => m.value === interviewMode)?.label || interviewMode },
+                { label: 'Interviewer Personality', value: INTERVIEWER_PERSONALITIES.find((p) => p.value === interviewerPersonality)?.label || interviewerPersonality },
+                { label: 'Adaptive Difficulty', value: adaptiveDifficultyEnabled ? 'Enabled' : 'Disabled' },
                 { label: 'Duration', value: `${durationMinutes} minutes` },
                 { label: 'Interview Language', value: interviewLanguage },
                 { label: 'Feedback Language', value: explanationLanguage },

@@ -42,4 +42,17 @@ describe('admin route authorization', () => {
     requirePermission('refund:payments')({ admin: { role: 'admin' } }, {}, next);
     expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 403 }));
   });
+
+  test('allows support and content_manager roles through protectAdmin for RBAC checks', async () => {
+    const supportUser = { _id: 'support-1', role: 'support', isActive: true, isBanned: false, changedPasswordAfter: () => false };
+    jwt.verify.mockReturnValue({ id: 'support-1', iat: 1 });
+    User.findById.mockReturnValue({ select: jest.fn().mockResolvedValue(supportUser) });
+    const req = { headers: { authorization: 'Bearer support-token' } };
+    const next = jest.fn();
+    await protectAdmin(req, {}, next);
+    expect(next).toHaveBeenCalledWith();
+    const permNext = jest.fn();
+    requirePermission('refund:payments')(req, {}, permNext);
+    expect(permNext).toHaveBeenCalledWith();
+  });
 });

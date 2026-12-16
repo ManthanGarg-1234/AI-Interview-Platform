@@ -114,6 +114,23 @@ exports.uploadResume = async (req, res, next) => {
     }
   }
 
+  let versionGroupId = crypto.randomUUID();
+  let versionNumber = 1;
+  let parentResumeId = null;
+  const requestedParentId = req.body?.parentResumeId;
+  if (requestedParentId && mongoose.isValidObjectId(requestedParentId)) {
+    const parent = await Resume.findOne({ _id: requestedParentId, userId: req.user._id }).select('versionGroupId versionNumber');
+    if (parent) {
+      parentResumeId = parent._id;
+      versionGroupId = parent.versionGroupId || String(parent._id);
+      const latestInGroup = await Resume.findOne({ userId: req.user._id, versionGroupId }).sort({ versionNumber: -1 }).select('versionNumber');
+      versionNumber = (latestInGroup?.versionNumber || parent.versionNumber || 1) + 1;
+    }
+  }
+
+  const versionLabel = String(req.body?.versionLabel || `v${versionNumber}`).trim().slice(0, 80) || `v${versionNumber}`;
+  const targetRole = String(req.body?.targetRole || '').trim().slice(0, 120);
+
   let resume;
   try {
     resume = await Resume.create({
@@ -130,6 +147,11 @@ exports.uploadResume = async (req, res, next) => {
       isParsed,
       parseError,
       isDefault: false,
+      versionGroupId,
+      versionNumber,
+      versionLabel,
+      parentResumeId,
+      targetRole,
     });
 
     const count = await Resume.countDocuments({ userId: req.user._id });

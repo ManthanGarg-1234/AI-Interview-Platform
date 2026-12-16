@@ -4,6 +4,7 @@ const { protect } = require('../middleware/auth.middleware');
 const {
   startSession,
   submitAnswer,
+  syncSessionState,
   completeSession,
   getMySessions,
   getSessionById,
@@ -22,6 +23,7 @@ router.get('/', getMySessions);
 router.get('/insights', getInterviewInsights);
 router.post('/start', startSession);
 router.get('/:id', getSessionById);
+router.patch('/:id/state', syncSessionState);
 router.post('/:id/answer', submitAnswer);
 router.post('/:id/complete', completeSession);
 router.patch('/:id/answers/:answerId/notes', updateAnswerNotes);

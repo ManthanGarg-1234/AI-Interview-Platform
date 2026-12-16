@@ -1,0 +1,231 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Clock, CheckCircle2, XCircle, Play, History, Award } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { assessmentAPI } from '@/services/api';
+import { PageHeader, SkeletonBlock } from '@/components/ui';
+
+export default function TechnicalAssessmentPage() {
+  const [subjects, setSubjects] = useState([]);
+  const [history, setHistory] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [difficulty, setDifficulty] = useState('Intermediate');
+  const [active, setActive] = useState(null);
+  const [selected, setSelected] = useState({});
+  const [secondsLeft, setSecondsLeft] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
+  const [result, setResult] = useState(null);
+
+  const loadOverview = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [subRes, histRes] = await Promise.all([
+        assessmentAPI.getSubjects(),
+        assessmentAPI.getHistory(),
+      ]);
+      setSubjects(subRes.data.subjects || []);
+      setHistory(histRes.data.assessments || []);
+    } catch {
+      toast.error('Could not load technical assessments.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { loadOverview(); }, [loadOverview]);
+
+  useEffect(() => {
+    if (!active || secondsLeft <= 0) return undefined;
+    const timer = setInterval(() => {
+      setSecondsLeft((s) => Math.max(0, s - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [active, secondsLeft]);
+
+  const handleStart = async (subject) => {
+    setResult(null);
+    try {
+      const { data } = await assessmentAPI.start({ subject, difficulty, durationMinutes: 15 });
+      setActive(data.assessment);
+      setSelected({});
+      setSecondsLeft((data.assessment.durationMinutes || 15) * 60);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not start assessment.');
+    }
+  };
+
+  const handleSubmit = async () => {
+    if (!active || submitting) return;
+    setSubmitting(true);
+    try {
+      const answers = (active.questions || []).map((q) => ({
+        questionIndex: q.index,
+        selectedIndex: selected[q.index] ?? null,
+      }));
+      const { data } = await assessmentAPI.submit(active._id, answers);
+      setResult(data.result);
+      setActive(null);
+      loadOverview();
+      toast.success(`Assessment scored: ${data.result.accuracy}%`);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not submit assessment.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const formatTimer = (sec) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+
+  return (
+    <div className="space-y-6 animate-fade-in">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <PageHeader
+          eyebrow="Core CS & Systems"
+          title="Technical Knowledge Assessments"
+          description="Timed topic-wise quizzes across DBMS, OS, Computer Networks, OOP, SQL, and System Design."
+        />
+        {!active && (
+          <label className="flex items-center gap-2 text-xs">
+            <span className="text-slate-400">Difficulty:</span>
+            <select className="form-select !py-2 text-xs" value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
+              {['Beginner', 'Intermediate', 'Advanced'].map((d) => <option key={d} value={d}>{d}</option>)}
+            </select>
+          </label>
+        )}
+      </div>
+
+      {/* Active Timed Assessment */}
+      {active && (
+        <section className="card p-6 space-y-5" aria-label="Active technical assessment">
+          <div className="flex items-center justify-between gap-3 border-b border-surface-border pb-4">
+            <div>
+              <h2 className="text-lg font-display font-bold text-white">{active.subject} Assessment</h2>
+              <p className="text-xs text-slate-400">{active.difficulty} • {active.questions.length} questions</p>
+            </div>
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface-elevated border border-surface-border text-sm font-mono text-white">
+              <Clock className="w-4 h-4 text-brand-400" />
+              {formatTimer(secondsLeft)}
+            </div>
+          </div>
+
+          <div className="space-y-5">
+            {active.questions.map((q) => (
+              <div key={q.index} className="p-4 rounded-xl bg-surface border border-surface-border space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-brand-400">Q{q.index + 1} · {q.topic}</span>
+                  <span className="badge badge-slate text-xs">{q.difficulty}</span>
+                </div>
+                <p className="text-sm font-medium text-white">{q.questionText}</p>
+                <div className="space-y-2">
+                  {q.options.map((opt, optIdx) => (
+                    <label key={optIdx} className="flex items-center gap-2.5 text-sm text-slate-300 cursor-pointer">
+                      <input
+                        type="radio"
+                        name={`q-${q.index}`}
+                        checked={selected[q.index] === optIdx}
+                        onChange={() => setSelected((prev) => ({ ...prev, [q.index]: optIdx }))}
+                      />
+                      <span>{opt}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="flex justify-end gap-3">
+            <button type="button" onClick={() => setActive(null)} className="btn-secondary">Cancel</button>
+            <button type="button" onClick={handleSubmit} disabled={submitting} className="btn-primary">
+              {submitting ? 'Grading...' : 'Submit Assessment'}
+            </button>
+          </div>
+        </section>
+      )}
+
+      {/* Graded Result */}
+      {result && (
+        <section className="card p-6 space-y-4 border border-brand-500/30" aria-label="Assessment results">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-display font-bold text-white flex items-center gap-2">
+                <Award className="w-5 h-5 text-brand-400" /> {result.subject} Result: {result.accuracy}%
+              </h2>
+              <p className="text-xs text-slate-400">
+                {result.correctCount} of {result.totalQuestions} correct
+                {result.weakTopics?.length > 0 && ` • Weak topics flagged: ${result.weakTopics.join(', ')}`}
+              </p>
+            </div>
+            <button type="button" onClick={() => setResult(null)} className="btn-secondary text-xs">Close Review</button>
+          </div>
+          <div className="space-y-3">
+            {result.review.map((item) => (
+              <div key={item.questionIndex} className="p-4 rounded-xl bg-surface border border-surface-border space-y-2 text-xs">
+                <p className="font-semibold text-white flex items-center gap-2">
+                  {item.isCorrect ? <CheckCircle2 className="w-4 h-4 text-emerald-400" /> : <XCircle className="w-4 h-4 text-rose-400" />}
+                  {item.questionText}
+                </p>
+                <p className="text-slate-300">
+                  Correct answer: <strong>{item.options[item.correctIndex]}</strong>
+                </p>
+                <p className="text-slate-400">{item.explanation}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Subject Cards */}
+      {!active && (
+        loading ? (
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {[0, 1, 2, 3, 4, 5].map((i) => <SkeletonBlock key={i} className="h-36" />)}
+          </div>
+        ) : (
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {subjects.map((s) => (
+              <div key={s.subject} className="card p-5 flex flex-col justify-between gap-4">
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-semibold text-white">{s.subject}</h3>
+                    {s.latestAccuracy != null && <span className="badge badge-brand">{s.latestAccuracy}%</span>}
+                  </div>
+                  <p className="text-xs text-slate-400 mt-1">
+                    {s.attempts > 0 ? `${s.attempts} attempt(s) · Avg ${s.averageAccuracy}%` : 'Not attempted yet'}
+                  </p>
+                </div>
+                <button type="button" onClick={() => handleStart(s.subject)} className="btn-primary text-xs justify-center">
+                  <Play className="w-3.5 h-3.5" /> Start Timed Quiz
+                </button>
+              </div>
+            ))}
+          </div>
+        )
+      )}
+
+      {/* History */}
+      {history.length > 0 && !active && (
+        <section className="card p-5 space-y-3">
+          <h2 className="text-base font-semibold text-white flex items-center gap-2">
+            <History className="w-4 h-4 text-brand-400" /> Recent Assessment History
+          </h2>
+          <div className="space-y-2">
+            {history.slice(0, 8).map((h) => (
+              <div key={h._id} className="p-3 rounded-lg bg-surface border border-surface-border flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div>
+                  <span className="font-medium text-white">{h.subject}</span>
+                  <span className="text-slate-400 ml-2">({h.difficulty})</span>
+                  {h.weakTopics?.length > 0 && (
+                    <span className="text-amber-400 ml-2">Weak: {h.weakTopics.join(', ')}</span>
+                  )}
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="badge badge-brand">{h.accuracy}%</span>
+                  <span className="text-slate-500">{new Date(h.completedAt).toLocaleDateString()}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}

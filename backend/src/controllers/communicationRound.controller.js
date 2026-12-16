@@ -1,4 +1,5 @@
 const AppError = require("../utils/AppError");
+const User = require("../models/User.model");
 const {
   generateCommunicationPrompt,
   evaluateCommunicationSubmission,
@@ -17,7 +18,7 @@ exports.getPrompt = async (req, res, next) => {
 
 exports.submitResponse = async (req, res, next) => {
   try {
-    const { mode = "gd", promptContext = "", submissionText = "" } = req.body || {};
+    const { mode = "gd", promptContext = "", submissionText = "", durationSeconds = null } = req.body || {};
     if (!submissionText || !String(submissionText).trim()) {
       return next(new AppError("Submission text is required.", 400));
     }
@@ -26,7 +27,34 @@ exports.submitResponse = async (req, res, next) => {
       mode,
       promptContext,
       submissionText,
+      durationSeconds,
     });
+
+    // Persist progress history for Career Intelligence & Communication Coach trends
+    try {
+      const user = await User.findById(req.user._id).select("profile.analysis");
+      if (user) {
+        const analysis = user.profile?.analysis || {};
+        const history = Array.isArray(analysis.communicationHistory) ? analysis.communicationHistory : [];
+        history.push({
+          id: `${Date.now()}`,
+          mode,
+          score: Math.round(evaluation.score / 10),
+          rawScore: evaluation.score,
+          totalFillers: evaluation.speechMetrics?.totalFillers ?? 0,
+          wordCount: evaluation.speechMetrics?.wordCount ?? 0,
+          speakingPaceWpm: evaluation.speechMetrics?.speakingPaceWpm ?? null,
+          createdAt: new Date(),
+        });
+        user.set("profile.analysis", {
+          ...analysis,
+          communicationHistory: history.slice(-25),
+        });
+        await user.save({ validateBeforeSave: false });
+      }
+    } catch {
+      // Non-blocking history persistence
+    }
 
     const xpEarned = evaluation.score >= 75 ? 35 : 20;
     const gamification = await awardActivity({
@@ -45,4 +73,21 @@ exports.submitResponse = async (req, res, next) => {
   } catch (err) {
     next(err);
   }
+};
+
+exports.getHistory = async (req, res) => {
+  const user = await User.findById(req.user._id).select("profile.analysis").lean();
+  const history = Array.isArray(user?.profile?.analysis?.communicationHistory)
+    ? user.profile.analysis.communicationHistory
+    : [];
+  const scores = history.map((h) => h.rawScore ?? (h.score * 10)).filter(Number.isFinite);
+  const avgScore = scores.length ? Math.round(scores.reduce((s, n) => s + n, 0) / scores.length) : null;
+  res.status(200).json({
+    success: true,
+    history: history.slice().reverse(),
+    summary: {
+      attempts: history.length,
+      averageScore: avgScore,
+    },
+  });
 };

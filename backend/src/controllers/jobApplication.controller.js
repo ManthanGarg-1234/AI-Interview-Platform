@@ -164,6 +164,7 @@ exports.getApplications = async (req, res, next) => {
 exports.createApplication = async (req, res, next) => {
   const payload = readPayload(req.body, { create: true });
   payload.userId = req.user._id;
+  payload.statusHistory = [{ status: payload.status || 'saved', changedAt: new Date() }];
   await validateOwnedReferences(req.user._id, payload);
   const application = await JobApplication.create(payload);
   res.status(201).json({ success: true, application });
@@ -185,9 +186,38 @@ exports.updateApplication = async (req, res, next) => {
     resumeId: has(payload, 'resumeId') ? payload.resumeId : application.resumeId,
     linkedSessionIds: has(payload, 'linkedSessionIds') ? payload.linkedSessionIds : application.linkedSessionIds.map(String),
   });
+  const previousStatus = application.status;
   Object.assign(application, payload);
+  if (payload.status && payload.status !== previousStatus) {
+    application.statusHistory = [
+      ...(application.statusHistory || []),
+      { status: payload.status, changedAt: new Date() },
+    ];
+  }
   await application.save();
   res.json({ success: true, application });
+};
+
+exports.getCalendarEvents = async (req, res) => {
+  const apps = await JobApplication.find({ userId: req.user._id })
+    .select('companyName jobTitle status deadline reminderAt interviewSchedule')
+    .lean();
+  const events = [];
+  for (const app of apps) {
+    if (app.deadline) {
+      events.push({ type: 'deadline', date: app.deadline, companyName: app.companyName, jobTitle: app.jobTitle, applicationId: app._id });
+    }
+    if (app.reminderAt) {
+      events.push({ type: 'reminder', date: app.reminderAt, companyName: app.companyName, jobTitle: app.jobTitle, applicationId: app._id });
+    }
+    for (const round of app.interviewSchedule || []) {
+      if (round.status !== 'cancelled') {
+        events.push({ type: 'interview', date: round.scheduledAt, roundName: round.roundName, companyName: app.companyName, jobTitle: app.jobTitle, applicationId: app._id, status: round.status });
+      }
+    }
+  }
+  events.sort((a, b) => new Date(a.date) - new Date(b.date));
+  res.status(200).json({ success: true, events });
 };
 
 exports.deleteApplication = async (req, res, next) => {

@@ -26,6 +26,10 @@ const jobApplicationSchema = new mongoose.Schema({
   resumeId: { type: mongoose.Schema.Types.ObjectId, ref: 'Resume', default: null },
   linkedSessionIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Session' }],
   interviewSchedule: { type: [interviewRoundSchema], default: [] },
+  statusHistory: {
+    type: [{ status: String, changedAt: { type: Date, default: Date.now } }],
+    default: [],
+  },
 }, { timestamps: true });
 
 jobApplicationSchema.index({ userId: 1, updatedAt: -1 });

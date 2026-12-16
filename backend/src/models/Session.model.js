@@ -68,6 +68,30 @@ const sessionSchema = new mongoose.Schema(
       type: Number,
       default: 0, // in seconds
     },
+    currentQuestionIndex: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    remainingSeconds: {
+      type: Number,
+      default: null,
+      min: 0,
+    },
+    lastActivityAt: {
+      type: Date,
+      default: Date.now,
+    },
+    reconnectionCount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    currentDifficulty: {
+      type: String,
+      enum: ['beginner', 'intermediate', 'advanced'],
+      default: 'intermediate',
+    },
     overallScore: {
       type: Number,
       min: 0,
@@ -83,6 +107,7 @@ const sessionSchema = new mongoose.Schema(
     recommendedResources: [String],
     evaluationStatus: { type: String, enum: ['pending', 'complete', 'partial', 'failed'], default: 'pending' },
     skillEvaluation: { type: [mongoose.Schema.Types.Mixed], default: [] },
+    evaluationSummary: { type: mongoose.Schema.Types.Mixed, default: null },
     shareToken: { type: String, default: null, index: true, sparse: true },
     isPubliclyShared: { type: Boolean, default: false },
     sharedAt: { type: Date, default: null },

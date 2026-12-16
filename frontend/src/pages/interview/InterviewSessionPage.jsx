@@ -40,6 +40,7 @@ export default function InterviewSessionPage() {
 
   // Live WebSocket AI Flow
   const [socket, setSocket] = useState(null);
+  const [connectionStatus, setConnectionStatus] = useState('connecting');
   const [liveFeedback, setLiveFeedback] = useState('');
   const [isReceivingFeedback, setIsReceivingFeedback] = useState(false);
 
@@ -52,8 +53,30 @@ export default function InterviewSessionPage() {
     const s = io(socketBase, {
       withCredentials: true,
       auth: token ? { token } : undefined,
+      reconnection: true,
+      reconnectionAttempts: 10,
+      reconnectionDelay: 1000,
     });
     setSocket(s);
+
+    s.on('connect', () => {
+      setConnectionStatus('connected');
+    });
+
+    s.on('disconnect', () => {
+      setConnectionStatus('disconnected');
+    });
+
+    s.io?.on?.('reconnect_attempt', () => {
+      setConnectionStatus('reconnecting');
+    });
+
+    s.io?.on?.('reconnect', () => {
+      setConnectionStatus('connected');
+      if (session?._id) {
+        s.emit('join_session', { sessionId: session._id, isReconnect: true });
+      }
+    });
 
     s.on('ai_chunk', (chunk) => {
       setLiveFeedback((prev) => prev + chunk);
@@ -69,11 +92,18 @@ export default function InterviewSessionPage() {
     });
 
     s.on('connect_error', () => {
+      setConnectionStatus('disconnected');
       setIsReceivingFeedback(false);
     });
 
     return () => s.disconnect();
   }, []);
+
+  useEffect(() => {
+    if (socket && session?._id && connectionStatus === 'connected') {
+      socket.emit('join_session', { sessionId: session._id, isReconnect: false });
+    }
+  }, [socket, session?._id, connectionStatus]);
 
   const handleLiveAIFeedback = () => {
     if (!answerText.trim()) return toast.error('Say or type something to ask the AI!');
@@ -84,6 +114,7 @@ export default function InterviewSessionPage() {
       sessionId: session._id,
       questionText: currentQuestion?.questionText,
       expectedKeywords: currentQuestion?.expectedKeywords,
+      interviewerPersonality: interview?.interviewerPersonality || 'balanced',
       answerText: answerText.trim(),
     });
   };
@@ -215,11 +246,24 @@ export default function InterviewSessionPage() {
         setSavedAnswers(answersByQuestion);
         const questions = intData.interview.questions || [];
         const firstUnansweredIndex = questions.findIndex((question) => !answersByQuestion[question._id]);
-        const initialIndex = firstUnansweredIndex === -1 ? Math.max(0, questions.length - 1) : firstUnansweredIndex;
-        const initialAnswer = answersByQuestion[questions[initialIndex]?._id];
+        const persistedIdx = Number.isInteger(sessData.session.currentQuestionIndex) && sessData.session.currentQuestionIndex < questions.length
+          ? sessData.session.currentQuestionIndex
+          : null;
+        const initialIndex = firstUnansweredIndex === -1
+          ? (persistedIdx ?? Math.max(0, questions.length - 1))
+          : (persistedIdx !== null && !answersByQuestion[questions[persistedIdx]?._id] ? persistedIdx : firstUnansweredIndex);
+        const initialQuestionId = questions[initialIndex]?._id;
+        const initialAnswer = answersByQuestion[initialQuestionId];
+        let restoredDraft = '';
+        try {
+          restoredDraft = localStorage.getItem(`cp-session-draft-${sessData.session._id}-${initialQuestionId}`) || '';
+        } catch { /* optional */ }
         setCurrentIdx(initialIndex);
-        setAnswerText(initialAnswer?.answerText || '');
+        setAnswerText(initialAnswer?.answerText || restoredDraft || '');
         setStarParts(initialAnswer?.starParts || EMPTY_STAR_PARTS);
+        if (sessData.resumed) {
+          toast.success('Resumed your previous interview session.');
+        }
       } catch (err) {
         toast.error(err.response?.data?.message || 'Failed to start session');
         navigate('/interviews');
@@ -237,6 +281,15 @@ export default function InterviewSessionPage() {
     answerText.trim() || Object.values(starParts).some((part) => part.trim())
   );
 
+  useEffect(() => {
+    if (!session?._id || !currentQuestion?._id) return;
+    try {
+      const key = `cp-session-draft-${session._id}-${currentQuestion._id}`;
+      if (answerText) localStorage.setItem(key, answerText);
+      else localStorage.removeItem(key);
+    } catch { /* optional */ }
+  }, [session?._id, currentQuestion?._id, answerText]);
+
   const saveAnswer = useCallback(async (skipped = false) => {
     if (!session || !currentQuestion) return { saved: false };
     const isBehavioral = currentQuestion.category === 'behavioral' || currentQuestion.category === 'hr' || currentQuestion.category === 'situational';
@@ -253,6 +306,7 @@ export default function InterviewSessionPage() {
         answerText: skipped ? '' : submittedText.trim(),
         timeTaken,
         skipped,
+        currentQuestionIndex: currentIdx,
       });
       setSavedAnswers((prev) => ({
         ...prev,
@@ -293,7 +347,11 @@ export default function InterviewSessionPage() {
     setAnswerText(nextAnswer?.answerText || '');
     setStarParts(nextAnswer?.starParts || EMPTY_STAR_PARTS);
     setQuestionDirection(1);
-    setCurrentIdx((i) => i + 1);
+    setCurrentIdx((i) => {
+      const nextIdx = i + 1;
+      sessionAPI.syncState?.(session._id, { currentQuestionIndex: nextIdx }).catch(() => {});
+      return nextIdx;
+    });
     setElapsed(0);
     setStartTime(Date.now());
     setLiveFeedback('');
@@ -312,7 +370,11 @@ export default function InterviewSessionPage() {
     setAnswerText(previousAnswer?.answerText || '');
     setStarParts(previousAnswer?.starParts || EMPTY_STAR_PARTS);
     setQuestionDirection(-1);
-    setCurrentIdx((i) => i - 1);
+    setCurrentIdx((i) => {
+      const prevIdx = i - 1;
+      sessionAPI.syncState?.(session._id, { currentQuestionIndex: prevIdx }).catch(() => {});
+      return prevIdx;
+    });
     setElapsed(0);
     setStartTime(Date.now());
     setLiveFeedback('');
@@ -369,9 +431,24 @@ export default function InterviewSessionPage() {
       <div className="card cp-session-toolbar p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <div>
           <h2 className="font-display font-bold text-white">{interview.jobTitle}</h2>
-          <p className="text-slate-400 text-sm capitalize">{interview.experienceLevel} level • {totalQuestions} questions • {interview.interviewLanguage || 'English'}</p>
+          <p className="text-slate-400 text-sm capitalize">
+            {interview.experienceLevel} level • {totalQuestions} questions • {interview.interviewLanguage || 'English'}
+            {interview.interviewMode && interview.interviewMode !== 'standard' ? ` • ${interview.interviewMode.replace('_', ' ')}` : ''}
+          </p>
         </div>
         <div className="flex items-center gap-3">
+          <span
+            className={`text-xs px-2.5 py-1 rounded-full border ${
+              connectionStatus === 'connected'
+                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                : connectionStatus === 'reconnecting'
+                  ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+                  : 'border-slate-600 bg-surface text-slate-400'
+            }`}
+            aria-label={`Live AI status: ${connectionStatus}`}
+          >
+            {connectionStatus === 'connected' ? 'Live AI Ready' : connectionStatus === 'reconnecting' ? 'Reconnecting...' : 'Offline'}
+          </span>
           <div aria-label={`Question time ${formatTime(elapsed)}`} className="cp-session-timer flex items-center gap-1.5 text-sm bg-surface px-3 py-1.5 rounded-lg border border-surface-border">
             <Clock className="w-4 h-4 text-brand-400" />
             <span aria-live="off" className="text-white font-mono">{formatTime(elapsed)}</span>

@@ -182,6 +182,25 @@ export default function CommunicationRoundCard({ defaultRole = 'Software Enginee
           </div>
           <p className="leading-relaxed text-ink-muted">{evaluation.feedback}</p>
 
+          {evaluation.speechMetrics && (
+            <div className="rounded-md border border-surface-border bg-surface-card p-3 space-y-1.5">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-ink-muted">Clarity & Conciseness Metrics</p>
+              <div className="flex flex-wrap gap-3 text-ink">
+                <span>Words: <strong>{evaluation.speechMetrics.wordCount}</strong></span>
+                <span>Filler words: <strong>{evaluation.speechMetrics.totalFillers}</strong></span>
+                {evaluation.speechMetrics.speakingPaceWpm != null && (
+                  <span>Pace: <strong>{evaluation.speechMetrics.speakingPaceWpm} WPM</strong></span>
+                )}
+              </div>
+              {evaluation.speechMetrics.repeatedWords?.length > 0 && (
+                <p className="text-ink-muted">
+                  Repeated words: {evaluation.speechMetrics.repeatedWords.map((r) => `${r.word} (${r.count}×)`).join(', ')}
+                </p>
+              )}
+              <p className="text-[10px] text-ink-muted">{evaluation.speechMetrics.audioPipelineNote}</p>
+            </div>
+          )}
+
           {evaluation.polishedVersion && (
             <div className="rounded-md border border-surface-border bg-surface-card p-3 space-y-1">
               <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--cp-primary)]">Polished Example</p>

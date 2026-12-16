@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ArrowUpRight, Bookmark, BookmarkCheck, Check, ChevronRight, Code2, LoaderCircle, Search, RotateCcw } from 'lucide-react';
+import { ArrowUpRight, Bookmark, BookmarkCheck, Check, ChevronRight, Code2, LoaderCircle, Search, RotateCcw, Lightbulb } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { practiceAPI } from '@/services/api';
 
@@ -21,12 +21,17 @@ export default function CodingPracticePage() {
   const [saving, setSaving] = useState({});
   const [answers, setAnswers] = useState({});
   const [feedback, setFeedback] = useState({});
+  const [hints, setHints] = useState({});
+  const [hintLoading, setHintLoading] = useState({});
+  const [analytics, setAnalytics] = useState(null);
+  const questionLibraryRef = useRef(null);
 
   useEffect(() => {
-    Promise.all([practiceAPI.getDashboard(), practiceAPI.getCategories()])
-      .then(([dashboard, categoryResponse]) => {
+    Promise.all([practiceAPI.getDashboard(), practiceAPI.getCategories(), practiceAPI.getAnalytics().catch(() => null)])
+      .then(([dashboard, categoryResponse, analyticsResponse]) => {
         setSummary(dashboard.data.data);
         setCategories(categoryResponse.data.data);
+        if (analyticsResponse?.data?.analytics) setAnalytics(analyticsResponse.data.analytics);
       })
       .catch(() => setError('We could not load your preparation data. Please retry.'))
       .finally(() => setLoading(false));
@@ -55,6 +60,10 @@ export default function CodingPracticePage() {
 
   const selectedCategory = useMemo(() => categories.find((item) => item.id === filters.category), [categories, filters.category]);
   const setFilter = (key, value) => { setFilters((previous) => ({ ...previous, [key]: value, ...(key === 'category' ? { sheet: '' } : {}) })); setPagination((current) => ({ ...current, page: 1 })); };
+  const selectPreparationPath = (categoryId) => {
+    setFilter('category', categoryId);
+    questionLibraryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   const update = async (question, changes) => {
     setSaving((current) => ({ ...current, [question._id]: true }));
@@ -72,8 +81,14 @@ export default function CodingPracticePage() {
   };
 
   const submitAnswer = async (question) => {
+    const selectedAnswer = answers[question._id];
+    const isMissing = selectedAnswer === undefined || selectedAnswer === '' || (Array.isArray(selectedAnswer) && selectedAnswer.length === 0);
+    if (isMissing) {
+      toast.error('Please select or enter an answer first.');
+      return;
+    }
     try {
-      const { data } = await practiceAPI.submitAnswer(question._id, answers[question._id] ?? '');
+      const { data } = await practiceAPI.submitAnswer(question._id, selectedAnswer);
       setFeedback((current) => ({ ...current, [question._id]: data.data }));
       setQuestions((current) => current.map((item) => item._id === question._id ? { ...item, progress: { ...item.progress, status: data.data.progress.status } } : item));
       const refreshed = await practiceAPI.getDashboard(); setSummary(refreshed.data.data);
@@ -85,6 +100,18 @@ export default function CodingPracticePage() {
     catch (err) { toast.error(err.response?.data?.message || 'Could not reveal the reference answer'); }
   };
 
+  const fetchHint = async (question) => {
+    setHintLoading((prev) => ({ ...prev, [question._id]: true }));
+    try {
+      const { data } = await practiceAPI.getHint(question._id);
+      setHints((prev) => ({ ...prev, [question._id]: data.hint }));
+    } catch {
+      toast.error('Could not load conceptual hint.');
+    } finally {
+      setHintLoading((prev) => ({ ...prev, [question._id]: false }));
+    }
+  };
+
   const clearFilters = () => { setFilters({ category: '', sheet: '', topic: '', difficulty: '', status: '', platform: '', search: '', bookmarked: false }); setPagination((current) => ({ ...current, page: 1 })); };
   const statItems = [
     ['Questions', summary?.total ?? '—'], ['Attempted', summary?.attempted ?? '—'],
@@ -93,18 +120,18 @@ export default function CodingPracticePage() {
 
   return (
     <div className="cp-coding-practice space-y-8 pb-10">
-      <section className="relative overflow-hidden rounded-3xl border border-indigo-100 bg-gradient-to-br from-indigo-50 via-white to-violet-50 p-7 shadow-card md:p-9">
+      <section className="relative overflow-hidden rounded-3xl border border-surface-border bg-gradient-to-br from-surface-card via-surface to-surface-elevated p-7 shadow-card md:p-9">
         <div className="absolute -right-16 -top-24 h-72 w-72 rounded-full bg-violet-500/10 blur-3xl" />
         <div className="relative flex flex-col gap-7 md:flex-row md:items-end md:justify-between">
           <div className="max-w-2xl">
-            <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-indigo-100 px-3 py-1 text-xs font-semibold text-indigo-800"><Code2 className="h-3.5 w-3.5" /> Placement preparation</div>
-            <h2 className="text-3xl font-display font-bold text-slate-900 md:text-4xl">Make every practice session count.</h2>
-            <p className="mt-3 text-sm leading-6 text-slate-600">Follow structured sheets, practice on trusted platforms, and keep your progress in one place.</p>
+            <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-surface-border bg-surface-elevated px-3 py-1 text-xs font-semibold text-ink"><Code2 className="h-3.5 w-3.5" /> Placement preparation</div>
+            <h2 className="text-3xl font-display font-bold text-ink md:text-4xl">Make every practice session count.</h2>
+            <p className="mt-3 text-sm leading-6 text-ink-muted">Follow structured sheets, practice on trusted platforms, and keep your progress in one place.</p>
           </div>
-          <div className="w-full max-w-xs rounded-2xl border border-surface-border bg-white/85 p-4 shadow-sm">
-            <div className="flex items-center justify-between text-sm"><span className="text-slate-600">Overall completion</span><strong className="text-slate-900">{loading ? '—' : `${summary?.completion || 0}%`}</strong></div>
+          <div className="w-full max-w-xs rounded-2xl border border-surface-border bg-surface-card p-4 shadow-sm">
+            <div className="flex items-center justify-between text-sm"><span className="text-ink-muted">Overall completion</span><strong className="text-ink">{loading ? '—' : `${summary?.completion || 0}%`}</strong></div>
             <div className="progress-bar mt-3"><div className="progress-fill" style={{ width: `${summary?.completion || 0}%` }} /></div>
-            <p className="mt-2 text-xs text-slate-500">Based on questions you mark as solved</p>
+            <p className="mt-2 text-xs text-ink-muted">Based on questions you mark as solved</p>
           </div>
         </div>
       </section>
@@ -113,10 +140,37 @@ export default function CodingPracticePage() {
         {statItems.map(([label, value]) => <div key={label} className="card p-4 md:p-5"><p className="text-xs text-slate-400">{label}</p><p className="mt-1 text-2xl font-bold text-white">{loading ? '…' : value}</p></div>)}
       </section>
 
+      {analytics && (
+        <section className="card p-5 space-y-3" aria-label="DSA mastery and weak topics">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-base font-display font-bold text-white">Adaptive DSA Mastery & Revision</h3>
+              <p className="text-xs text-slate-400">
+                Solved: {analytics.dsaSolvedCount} (Easy {analytics.byDifficulty?.Easy || 0} · Medium {analytics.byDifficulty?.Medium || 0} · Hard {analytics.byDifficulty?.Hard || 0}) · Needs revision: {analytics.revisionNeededCount}
+              </p>
+            </div>
+            {analytics.revisionNeededCount > 0 && (
+              <button type="button" onClick={() => setFilter('status', 'revision')} className="btn-secondary text-xs">
+                Review {analytics.revisionNeededCount} Due Item(s)
+              </button>
+            )}
+          </div>
+          {analytics.weakTopics?.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {analytics.weakTopics.map((t) => (
+                <button key={`${t.domain}-${t.topic}`} type="button" onClick={() => setFilter('topic', t.topic)} className="badge badge-warning">
+                  {t.topic} · {t.masteryScore}% ({t.recommendedDifficulty})
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
       <section>
         <div className="mb-4 flex items-end justify-between gap-3"><div><h3 className="text-xl font-display font-bold text-white">Preparation paths</h3><p className="mt-1 text-sm text-slate-400">Choose a subject to explore its ordered sheets.</p></div></div>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {categories.map((category) => <button key={category.id} onClick={() => setFilter('category', category.id)} className={`card p-5 text-left transition hover:border-brand-500/50 ${filters.category === category.id ? 'border-brand-500/60 bg-brand-600/10' : ''}`}>
+          {categories.map((category) => <button key={category.id} type="button" aria-pressed={filters.category === category.id} onClick={() => selectPreparationPath(category.id)} className={`card p-5 text-left transition hover:border-brand-500/50 ${filters.category === category.id ? 'border-brand-500/60 bg-brand-600/10' : ''}`}>
             <div className="flex items-start justify-between gap-3"><div className="rounded-xl bg-brand-500/10 p-2.5 text-brand-300"><Code2 className="h-5 w-5" /></div><span className="text-xs text-slate-500">{category.sheetCount} sheets</span></div>
             <h4 className="mt-4 font-semibold text-white">{category.name}</h4><p className="mt-1 min-h-10 text-xs leading-5 text-slate-400">{category.description}</p>
             <div className="mt-4 flex items-center justify-between text-xs"><span className="text-slate-400">{category.completed}/{category.total} solved</span><span className="font-semibold text-brand-300">{category.progress}%</span></div>
@@ -125,7 +179,7 @@ export default function CodingPracticePage() {
         </div>
       </section>
 
-      <section className="card overflow-hidden">
+      <section ref={questionLibraryRef} id="question-library" className="card scroll-mt-24 overflow-hidden">
         <div className="border-b border-surface-border p-5 md:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-xl font-display font-bold text-white">Question library</h3><p className="mt-1 text-sm text-slate-400">Practice authored questions here or open a trusted external destination.</p></div>
             <button onClick={() => setFilter('bookmarked', !filters.bookmarked)} className={`btn-secondary !px-3 !py-2 ${filters.bookmarked ? '!border-amber-500/40 !text-amber-200' : ''}`}><Bookmark className="h-4 w-4" /> Bookmarks</button></div>
@@ -151,13 +205,31 @@ export default function CodingPracticePage() {
                 {['single_choice', 'multiple_choice'].includes(question.practiceType) && <div className="mt-3 space-y-2">{question.options?.map((option) => <label key={option.id} className="flex cursor-pointer items-start gap-2 text-sm text-slate-300"><input type={question.practiceType === 'multiple_choice' ? 'checkbox' : 'radio'} name={`answer-${question._id}`} checked={question.practiceType === 'multiple_choice' ? (answers[question._id] || []).includes(option.id) : answers[question._id] === option.id} onChange={(event) => setAnswers((current) => ({ ...current, [question._id]: question.practiceType === 'multiple_choice' ? event.target.checked ? [...(current[question._id] || []), option.id] : (current[question._id] || []).filter((id) => id !== option.id) : option.id }))} />{option.text}</label>)}</div>}
                 {question.practiceType === 'numeric' && <input aria-label={`Your numerical answer for ${question.title}`} type="number" step="any" value={answers[question._id] || ''} onChange={(event) => setAnswers((current) => ({ ...current, [question._id]: event.target.value }))} className="form-input mt-3 max-w-xs !py-2" placeholder="Enter your answer" />}
                 {question.practiceType === 'conceptual' && <button className="btn-secondary mt-3 !px-3 !py-2 text-xs" onClick={() => revealAnswer(question)}>Reveal reference answer</button>}
-                {question.practiceType !== 'conceptual' && <button className="btn-primary mt-3 !px-3 !py-2 text-xs" onClick={() => submitAnswer(question)}>Check answer</button>}
+                {['single_choice', 'multiple_choice', 'numeric'].includes(question.practiceType) && <button className="btn-primary mt-3 !px-3 !py-2 text-xs" onClick={() => submitAnswer(question)}>Check answer</button>}
                 {feedback[question._id] && <div className="mt-3 rounded-lg bg-white/5 p-3 text-sm text-slate-300"><p className={feedback[question._id].correct ? 'text-emerald-300' : 'text-amber-300'}>{feedback[question._id].revealed ? 'Reference answer' : feedback[question._id].correct ? 'Correct' : `Not quite. Answer: ${question.options?.find((option) => option.id === feedback[question._id].answer)?.text || feedback[question._id].answer}`}</p><p className="mt-1 whitespace-pre-wrap">{feedback[question._id].referenceAnswer || feedback[question._id].explanation}</p>{feedback[question._id].revealed && <div className="mt-3 flex flex-wrap gap-2">{[['confident', 'I understand'], ['unsure', 'Still unsure'], ['needs_review', 'Review later']].map(([value, label]) => <button key={value} className="btn-secondary !px-3 !py-2 text-xs" onClick={() => update(question, { selfAssessment: value })}>{label}</button>)}</div>}</div>}
               </div>}
               <textarea aria-label={`Personal notes for ${question.title}`} defaultValue={question.progress.notes} onBlur={(event) => { if (event.target.value !== question.progress.notes) update(question, { notes: event.target.value }); }} placeholder="Add a private note…" className="form-input mt-2 max-w-lg !min-h-0 !py-2 text-xs" maxLength={5000} />
+              <div className="mt-2 grid sm:grid-cols-3 gap-2 max-w-2xl">
+                <input aria-label={`Approach notes for ${question.title}`} defaultValue={question.progress.approachNotes || ''} onBlur={(event) => { if (event.target.value !== (question.progress.approachNotes || '')) update(question, { approachNotes: event.target.value }); }} placeholder="Approach / pattern..." className="form-input !min-h-0 !py-1.5 text-xs" maxLength={5000} />
+                <input aria-label={`Time complexity for ${question.title}`} defaultValue={question.progress.timeComplexity || ''} onBlur={(event) => { if (event.target.value !== (question.progress.timeComplexity || '')) update(question, { timeComplexity: event.target.value }); }} placeholder="Time (e.g. O(N))" className="form-input !min-h-0 !py-1.5 text-xs" maxLength={100} />
+                <input aria-label={`Space complexity for ${question.title}`} defaultValue={question.progress.spaceComplexity || ''} onBlur={(event) => { if (event.target.value !== (question.progress.spaceComplexity || '')) update(question, { spaceComplexity: event.target.value }); }} placeholder="Space (e.g. O(1))" className="form-input !min-h-0 !py-1.5 text-xs" maxLength={100} />
+              </div>
+              {hints[question._id] && (
+                <div className="mt-2 max-w-2xl rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs space-y-1">
+                  <p className="font-semibold text-amber-300">Conceptual Hint</p>
+                  <p className="text-slate-200">{hints[question._id].intuition}</p>
+                  {hints[question._id].approachSteps?.length > 0 && (
+                    <ul className="list-disc pl-4 text-slate-300">{hints[question._id].approachSteps.map((step, i) => <li key={i}>{step}</li>)}</ul>
+                  )}
+                  {hints[question._id].targetComplexity && <p className="text-slate-400">Target: {hints[question._id].targetComplexity}</p>}
+                </div>
+              )}
               <div className="mt-2 flex flex-wrap items-center gap-2"><span className="badge-slate !py-0.5">{statusLabels[question.progress.status]}</span>{question.tags?.slice(0, 3).map((tag) => <span key={tag} className="text-[11px] text-slate-500">#{tag}</span>)}</div>
             </div>
             <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <button type="button" disabled={hintLoading[question._id]} onClick={() => fetchHint(question)} className="btn-secondary !px-2.5 !py-2 !text-xs" title="Get AI conceptual hint">
+                <Lightbulb className="h-3.5 w-3.5 text-amber-400" /> {hintLoading[question._id] ? 'Hint...' : 'AI Hint'}
+              </button>
               {question.destinations?.filter((item) => { try { return new URL(item.url).protocol === 'https:'; } catch { return false; } }).map((destination) => <a key={destination.url} href={destination.url} target="_blank" rel="noopener noreferrer" className="btn-primary !px-3 !py-2 !text-xs">Practice <ArrowUpRight className="h-3.5 w-3.5" /></a>)}
               {question.mode !== 'INTERNAL' && <select aria-label={`Set status for ${question.title}`} className="form-select !w-auto !py-2 !text-xs" value={question.progress.status} disabled={saving[question._id]} onChange={(event) => update(question, { status: event.target.value })}>{Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>}
               <button title={question.progress.bookmarked ? 'Remove bookmark' : 'Bookmark question'} aria-label={question.progress.bookmarked ? 'Remove bookmark' : 'Bookmark question'} disabled={saving[question._id]} onClick={() => update(question, { bookmarked: !question.progress.bookmarked })} className="rounded-lg border border-surface-border p-2 text-amber-300 hover:bg-surface-hover">{question.progress.bookmarked ? <BookmarkCheck className="h-4 w-4" /> : <Bookmark className="h-4 w-4" />}</button>

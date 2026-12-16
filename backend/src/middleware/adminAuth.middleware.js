@@ -17,7 +17,7 @@ const jwt     = require('jsonwebtoken');
 const User    = require('../models/User.model');
 const AppError = require('../utils/AppError');
 
-const ADMIN_ROLES = ['admin', 'super_admin'];
+const ADMIN_ROLES = ['admin', 'super_admin', 'support', 'content_manager'];
 
 // ─── protectAdmin ─────────────────────────────────────────────────
 // Verifies the Bearer token and confirms the user holds an admin role.

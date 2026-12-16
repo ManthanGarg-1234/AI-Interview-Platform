@@ -2,7 +2,9 @@ const mongoose = require("mongoose");
 const AppError = require("../utils/AppError");
 const PracticeQuestion = require("../models/PracticeQuestion.model");
 const PracticeProgress = require("../models/PracticeProgress.model");
+const SkillMastery = require("../models/SkillMastery.model");
 const { awardActivity } = require("../services/gamification.service");
+const { runChatCompletion, isGroqConfigured, DEFAULT_MODEL } = require("../services/aiClient");
 
 const {
   categories,
@@ -489,7 +491,7 @@ exports.getQuestions = async (req, res) => {
 
 exports.updateProgress = async (req, res, next) => {
   const { id } = req.params;
-  const { status, bookmarked, notes, selfAssessment } = req.body;
+  const { status, bookmarked, notes, approachNotes, timeComplexity, spaceComplexity, selfAssessment } = req.body;
   if (!mongoose.isValidObjectId(id))
     return next(new AppError("Question not found.", 404));
   if (
@@ -501,6 +503,12 @@ exports.updateProgress = async (req, res, next) => {
     return next(new AppError("Bookmark must be a boolean.", 400));
   if (notes !== undefined && (typeof notes !== "string" || notes.length > 5000))
     return next(new AppError("Notes must be 5000 characters or fewer.", 400));
+  if (approachNotes !== undefined && (typeof approachNotes !== "string" || approachNotes.length > 5000))
+    return next(new AppError("Approach notes must be 5000 characters or fewer.", 400));
+  if (timeComplexity !== undefined && (typeof timeComplexity !== "string" || timeComplexity.length > 100))
+    return next(new AppError("Time complexity must be 100 characters or fewer.", 400));
+  if (spaceComplexity !== undefined && (typeof spaceComplexity !== "string" || spaceComplexity.length > 100))
+    return next(new AppError("Space complexity must be 100 characters or fewer.", 400));
   if (
     selfAssessment !== undefined &&
     !["confident", "unsure", "needs_review"].includes(selfAssessment)
@@ -509,7 +517,7 @@ exports.updateProgress = async (req, res, next) => {
   const question = await PracticeQuestion.findOne({
     _id: id,
     active: true,
-  }).select("_id mode practiceType difficulty");
+  }).select("_id mode practiceType difficulty category sheet topic");
   if (!question) return next(new AppError("Question not found.", 404));
 
   const existingProgress = await PracticeProgress.findOne({
@@ -562,6 +570,13 @@ exports.updateProgress = async (req, res, next) => {
   } else if (status !== undefined) update.status = status;
   if (bookmarked !== undefined) update.bookmarked = bookmarked;
   if (notes !== undefined) update.notes = notes;
+  if (approachNotes !== undefined) update.approachNotes = approachNotes;
+  if (timeComplexity !== undefined) update.timeComplexity = timeComplexity;
+  if (spaceComplexity !== undefined) update.spaceComplexity = spaceComplexity;
+  if (update.status === "revision") {
+    update.nextReviewAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    update.srStatus = "active";
+  }
 
   const isNewlySolved =
     update.status === "solved" &&
@@ -576,10 +591,44 @@ exports.updateProgress = async (req, res, next) => {
     { userId: req.user._id, questionId: question._id },
     {
       $set: update,
+      ...(update.status === "revision" ? { $inc: { mistakeCount: 1 } } : {}),
       $setOnInsert: { userId: req.user._id, questionId: question._id },
     },
     { upsert: true, new: true, runValidators: true },
   );
+
+  // Adaptive Learning: update SkillMastery for topic
+  const topicName = question.sheet || question.topic;
+  if (topicName && (update.status === "solved" || update.status === "revision" || update.status === "attempted")) {
+    const domain = question.category === "dsa" ? "dsa" : question.category === "sql" ? "sql" : "core_cs";
+    const existingMastery = await SkillMastery.findOne({ userId: req.user._id, domain, topic: topicName }).lean();
+    const baseScore = existingMastery?.masteryScore ?? 45;
+    const delta = update.status === "solved" ? 12 : update.status === "revision" ? -10 : 3;
+    const nextScore = Math.max(10, Math.min(100, baseScore + delta));
+    const recommendedDifficulty = nextScore >= 80 ? "Hard" : nextScore >= 55 ? "Medium" : "Easy";
+    const nextReviewAt = update.status === "revision"
+      ? new Date(Date.now() + 24 * 60 * 60 * 1000)
+      : update.status === "solved"
+        ? new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+        : new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
+
+    await SkillMastery.findOneAndUpdate(
+      { userId: req.user._id, domain, topic: topicName },
+      {
+        $set: {
+          masteryScore: nextScore,
+          recommendedDifficulty,
+          lastPracticedAt: new Date(),
+          nextReviewAt,
+        },
+        $inc: {
+          attempts: 1,
+          mistakes: update.status === "revision" ? 1 : 0,
+        },
+      },
+      { upsert: true, new: true }
+    ).catch(() => {});
+  }
 
   let gamification = null;
   if (isNewlySolved) {
@@ -621,8 +670,7 @@ exports.submitAnswer = async (req, res, next) => {
     _id: id,
     active: true,
     mode: "INTERNAL",
-    practiceType: { $in: ["single_choice", "multiple_choice", "numeric"] },
-  }).select("+answerKey +explanation difficulty");
+  }).select("+answerKey +explanation difficulty practiceType options numericTolerance");
   if (!question)
     return next(
       new AppError(
@@ -729,6 +777,123 @@ exports.revealAnswer = async (req, res, next) => {
         status: progress.status,
         selfAssessment: progress.selfAssessment,
       },
+    },
+  });
+};
+
+exports.getQuestionHint = async (req, res, next) => {
+  const { id } = req.params;
+  if (!mongoose.isValidObjectId(id)) {
+    return next(new AppError("Question not found.", 404));
+  }
+  const question = await PracticeQuestion.findOne({ _id: id, active: true })
+    .select("title category sheet topic difficulty tags")
+    .lean();
+  if (!question) return next(new AppError("Question not found.", 404));
+
+  await PracticeProgress.findOneAndUpdate(
+    { userId: req.user._id, questionId: question._id },
+    {
+      $inc: { aiHintsUsed: 1 },
+      $set: { lastActiveAt: new Date() },
+      $setOnInsert: { userId: req.user._id, questionId: question._id, status: "attempted" },
+    },
+    { upsert: true }
+  );
+
+  if (!isGroqConfigured()) {
+    return res.status(200).json({
+      success: true,
+      hint: {
+        intuition: `Focus on the core ${question.topic || question.sheet} pattern (${(question.tags || []).join(', ') || question.difficulty}).`,
+        approachSteps: [
+          'Clarify constraints and edge cases (empty input, duplicates, bounds).',
+          'Start with a brute-force baseline, then identify repeated work to optimize.',
+          'Verify time and space complexity against constraints.',
+        ],
+        targetComplexity: 'Aim for optimal time/space trade-off for this pattern.',
+        source: 'deterministic',
+      },
+    });
+  }
+
+  try {
+    const response = await runChatCompletion(
+      {
+        model: process.env.GROQ_MODEL || DEFAULT_MODEL,
+        temperature: 0.3,
+        max_tokens: 450,
+        response_format: { type: 'json_object' },
+        messages: [
+          {
+            role: 'system',
+            content: 'Provide a conceptual DSA hint WITHOUT giving full copy-paste code. Return JSON: {"intuition":"string","approachSteps":["string"],"targetComplexity":"string"}',
+          },
+          {
+            role: 'user',
+            content: JSON.stringify({
+              title: question.title,
+              sheet: question.sheet,
+              topic: question.topic,
+              difficulty: question.difficulty,
+              tags: question.tags,
+            }),
+          },
+        ],
+      },
+      { attempts: 2, operation: 'practice_hint' }
+    );
+    const parsed = JSON.parse(response.choices?.[0]?.message?.content || '{}');
+    return res.status(200).json({
+      success: true,
+      hint: {
+        intuition: String(parsed.intuition || `Think about ${question.topic}.`),
+        approachSteps: Array.isArray(parsed.approachSteps) ? parsed.approachSteps.slice(0, 4) : [],
+        targetComplexity: String(parsed.targetComplexity || ''),
+        source: 'ai',
+      },
+    });
+  } catch {
+    return res.status(200).json({
+      success: true,
+      hint: {
+        intuition: `Break down "${question.title}" using ${question.topic || question.sheet} fundamentals.`,
+        approachSteps: ['Identify the state or invariant you need to maintain.', 'Analyze edge cases and complexity.'],
+        targetComplexity: 'Check constraints to determine O(N) or O(N log N) feasibility.',
+        source: 'fallback',
+      },
+    });
+  }
+};
+
+exports.getDsaAnalytics = async (req, res) => {
+  const [masteryRows, revisionCount, solvedDsaRows] = await Promise.all([
+    SkillMastery.find({ userId: req.user._id }).sort({ masteryScore: 1 }).lean(),
+    PracticeProgress.countDocuments({ userId: req.user._id, status: "revision" }),
+    PracticeProgress.find({ userId: req.user._id, status: "solved" })
+      .populate({ path: "questionId", select: "category sheet difficulty" })
+      .lean(),
+  ]);
+
+  const dsaSolved = solvedDsaRows.filter((r) => r.questionId?.category === "dsa");
+  const byDifficulty = { Easy: 0, Medium: 0, Hard: 0 };
+  for (const row of dsaSolved) {
+    const diff = row.questionId?.difficulty;
+    if (byDifficulty[diff] !== undefined) byDifficulty[diff] += 1;
+  }
+
+  const weakTopics = masteryRows
+    .filter((m) => m.masteryScore < 65 || m.mistakes > 0)
+    .slice(0, 6);
+
+  res.status(200).json({
+    success: true,
+    analytics: {
+      dsaSolvedCount: dsaSolved.length,
+      byDifficulty,
+      revisionNeededCount: revisionCount,
+      weakTopics,
+      topicMastery: masteryRows,
     },
   });
 };

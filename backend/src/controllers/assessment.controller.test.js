@@ -1,0 +1,67 @@
+jest.mock('../models/TechnicalAssessment.model', () => ({
+  find: jest.fn(),
+  create: jest.fn(),
+  findOne: jest.fn(),
+}));
+jest.mock('../models/SkillMastery.model', () => ({ findOneAndUpdate: jest.fn().mockResolvedValue({}) }));
+jest.mock('../services/gamification.service', () => ({ awardActivity: jest.fn().mockResolvedValue({ xpEarned: 40 }) }));
+
+const TechnicalAssessment = require('../models/TechnicalAssessment.model');
+const SkillMastery = require('../models/SkillMastery.model');
+const { startAssessment, submitAssessment } = require('./assessment.controller');
+
+describe('assessment.controller B08', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  test('startAssessment strips correctIndex and explanation from response', async () => {
+    TechnicalAssessment.create.mockImplementation(async (doc) => ({
+      _id: 'assess-1',
+      ...doc,
+    }));
+
+    const req = { user: { _id: 'user-1' }, body: { subject: 'DBMS', difficulty: 'Intermediate' } };
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+
+    await startAssessment(req, res, jest.fn());
+
+    expect(res.status).toHaveBeenCalledWith(201);
+    const sentQuestions = res.json.mock.calls[0][0].assessment.questions;
+    expect(sentQuestions.length).toBeGreaterThan(0);
+    expect(sentQuestions[0].correctIndex).toBeUndefined();
+    expect(sentQuestions[0].explanation).toBeUndefined();
+  });
+
+  test('submitAssessment grades answers, detects weakTopics, and updates SkillMastery', async () => {
+    const assessmentDoc = {
+      _id: '507f1f77bcf86cd799439011',
+      subject: 'SQL',
+      difficulty: 'Beginner',
+      status: 'in_progress',
+      questions: [
+        { questionText: 'Q1', topic: 'Joins', options: ['A', 'B'], correctIndex: 1, explanation: 'B is right' },
+        { questionText: 'Q2', topic: 'Window Functions', options: ['A', 'B'], correctIndex: 0, explanation: 'A is right' },
+      ],
+      save: jest.fn().mockResolvedValue(),
+    };
+    TechnicalAssessment.findOne.mockReturnValue({ select: jest.fn().mockResolvedValue(assessmentDoc) });
+
+    const req = {
+      params: { id: '507f1f77bcf86cd799439011' },
+      user: { _id: 'user-1' },
+      body: {
+        answers: [
+          { questionIndex: 0, selectedIndex: 1 },
+          { questionIndex: 1, selectedIndex: 1 }, // wrong
+        ],
+      },
+    };
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+
+    await submitAssessment(req, res, jest.fn());
+
+    expect(assessmentDoc.accuracy).toBe(50);
+    expect(assessmentDoc.weakTopics).toEqual(['Window Functions']);
+    expect(SkillMastery.findOneAndUpdate).toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(200);
+  });
+});

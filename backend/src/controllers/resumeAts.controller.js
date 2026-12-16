@@ -1,3 +1,4 @@
+const crypto = require("crypto");
 const mongoose = require("mongoose");
 const Resume = require("../models/Resume.model");
 const AppError = require("../utils/AppError");
@@ -46,18 +47,42 @@ exports.evaluateResumeAts = async (req, res, next) => {
       );
     }
 
+    const effectiveTitle = jobTitle || resumeDoc?.targetRole || "";
     const analysis = await scoreResumeAgainstJd({
       resumeText: sourceText,
       jobDescription,
-      jobTitle: jobTitle || resumeDoc?.targetRole || "",
+      jobTitle: effectiveTitle,
     });
 
     if (resumeDoc) {
+      const evaluatedAt = new Date();
+      const jdHash = crypto
+        .createHash("sha256")
+        .update(String(jobDescription).trim())
+        .digest("hex")
+        .slice(0, 16);
+
       resumeDoc.atsAnalysis = {
         ...analysis,
-        jobTitle: jobTitle || resumeDoc.targetRole || "",
-        evaluatedAt: new Date(),
+        score: analysis.atsScore,
+        scoreType: "job_match",
+        targetRole: effectiveTitle,
+        jobTitle: effectiveTitle,
+        evaluatedAt,
       };
+      resumeDoc.analysisHistory = [
+        ...(resumeDoc.analysisHistory || []).slice(-19),
+        {
+          jobTitle: effectiveTitle,
+          jobDescriptionHash: jdHash,
+          atsScore: analysis.atsScore,
+          matchedKeywords: analysis.matchedKeywords || [],
+          missingKeywords: analysis.missingKeywords || [],
+          summary: analysis.summary || "",
+          bulletRewrites: analysis.bulletRewrites || [],
+          evaluatedAt,
+        },
+      ];
       await resumeDoc.save();
     }
 
@@ -68,4 +93,93 @@ exports.evaluateResumeAts = async (req, res, next) => {
   } catch (err) {
     next(err);
   }
+};
+
+exports.compareResumes = async (req, res, next) => {
+  const { leftId, rightId } = req.query;
+  if (!mongoose.isValidObjectId(leftId) || !mongoose.isValidObjectId(rightId)) {
+    return next(new AppError("Valid leftId and rightId are required.", 400));
+  }
+
+  const [left, right] = await Promise.all([
+    Resume.findOne({ _id: leftId, userId: req.user._id }).lean(),
+    Resume.findOne({ _id: rightId, userId: req.user._id }).lean(),
+  ]);
+  if (!left || !right) {
+    return next(new AppError("One or both resumes were not found.", 404));
+  }
+
+  const leftSkills = new Set((left.parsedData?.skills || []).map((s) => String(s).toLowerCase()));
+  const rightSkills = new Set((right.parsedData?.skills || []).map((s) => String(s).toLowerCase()));
+  const addedSkills = [...rightSkills].filter((s) => !leftSkills.has(s));
+  const removedSkills = [...leftSkills].filter((s) => !rightSkills.has(s));
+
+  const leftScore = Number(left.atsAnalysis?.score ?? left.atsAnalysis?.atsScore);
+  const rightScore = Number(right.atsAnalysis?.score ?? right.atsAnalysis?.atsScore);
+  const scoreDelta = Number.isFinite(leftScore) && Number.isFinite(rightScore)
+    ? Math.round(rightScore - leftScore)
+    : null;
+
+  res.status(200).json({
+    success: true,
+    comparison: {
+      left: {
+        _id: left._id,
+        originalName: left.originalName,
+        versionNumber: left.versionNumber || 1,
+        versionLabel: left.versionLabel || "v1",
+        atsScore: Number.isFinite(leftScore) ? leftScore : null,
+      },
+      right: {
+        _id: right._id,
+        originalName: right.originalName,
+        versionNumber: right.versionNumber || 1,
+        versionLabel: right.versionLabel || "v1",
+        atsScore: Number.isFinite(rightScore) ? rightScore : null,
+      },
+      scoreDelta,
+      addedSkills,
+      removedSkills,
+      analysisHistoryCount: (right.analysisHistory || []).length,
+    },
+  });
+};
+
+exports.downloadAnalysisReport = async (req, res, next) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    return next(new AppError("Invalid resume ID.", 400));
+  }
+  const resume = await Resume.findOne({ _id: req.params.id, userId: req.user._id }).lean();
+  if (!resume) return next(new AppError("Resume not found.", 404));
+
+  const ats = resume.atsAnalysis || {};
+  const lines = [
+    `# CareerPrepAI Resume Analysis Report`,
+    ``,
+    `- **File:** ${resume.originalName}`,
+    `- **Version:** ${resume.versionLabel || `v${resume.versionNumber || 1}`}`,
+    `- **Target Role:** ${ats.targetRole || resume.targetRole || "General"}`,
+    `- **ATS Estimate:** ${ats.score ?? ats.atsScore ?? "Not scored yet"}/100`,
+    `- **Generated At:** ${new Date().toISOString()}`,
+    ``,
+    `> Note: Keyword coverage estimates highlight text alignment and do not prove a candidate lacks a skill.`,
+    ``,
+    `## Summary`,
+    ats.summary || "No ATS summary generated yet.",
+    ``,
+    `## Matched Keywords`,
+    (ats.matchedKeywords || ats.matchingSkills || []).join(", ") || "None recorded.",
+    ``,
+    `## Missing Keywords to Consider`,
+    (ats.missingKeywords || ats.missingSkills || []).join(", ") || "None recorded.",
+    ``,
+    `## Bullet Improvement Suggestions`,
+    ...(ats.bulletRewrites || []).map((b, idx) =>
+      `${idx + 1}. **Original:** ${b.original}\n   **Improved:** ${b.rewritten}\n   **Rationale:** ${b.rationale}`
+    ),
+  ];
+
+  res.setHeader("Content-Type", "text/markdown; charset=utf-8");
+  res.setHeader("Content-Disposition", `attachment; filename="resume-analysis-${resume._id}.md"`);
+  res.status(200).send(lines.join("\n"));
 };

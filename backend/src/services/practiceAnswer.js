@@ -1,18 +1,46 @@
+const inferLegacyObjectiveType = (question) => {
+  const type = question.practiceType;
+  if (!['external_resource', 'objective', undefined, null].includes(type)) return null;
+
+  const options = Array.isArray(question.options) ? question.options : [];
+  if (
+    options.length >= 2 &&
+    Array.isArray(question.answerKey) &&
+    question.answerKey.every((key) => options.some((option) => option.id === key))
+  ) return 'multiple_choice';
+  if (options.length >= 2 && typeof question.answerKey === 'string' && options.some((option) => option.id === question.answerKey)) {
+    return 'single_choice';
+  }
+
+  const numericAnswer = typeof question.answerKey === 'string' ? question.answerKey.trim() : question.answerKey;
+  if (numericAnswer !== '' && numericAnswer !== undefined && numericAnswer !== null && Number.isFinite(Number(numericAnswer))) {
+    return 'numeric';
+  }
+  return null;
+};
+
 const evaluateObjectiveAnswer = (question, answer) => {
-  if (question.practiceType === 'single_choice') {
+  const practiceType = ['single_choice', 'multiple_choice', 'numeric'].includes(question.practiceType)
+    ? question.practiceType
+    : question.mode === 'INTERNAL'
+      ? inferLegacyObjectiveType(question)
+      : null;
+
+  if (practiceType === 'single_choice') {
     if (typeof answer !== 'string' || !question.options.some((option) => option.id === answer)) return { error: 'Choose one valid answer option.' };
     return { isCorrect: answer === question.answerKey, cleanAnswer: answer };
   }
-  if (question.practiceType === 'multiple_choice') {
+  if (practiceType === 'multiple_choice') {
     if (!Array.isArray(answer) || !answer.length || answer.some((item) => typeof item !== 'string' || !question.options.some((option) => option.id === item))) return { error: 'Choose one or more valid answer options.' };
     const submitted = [...new Set(answer)].sort(); const expected = [...question.answerKey].sort();
     if (submitted.length !== answer.length) return { error: 'Do not select an option more than once.' };
     return { isCorrect: submitted.length === expected.length && submitted.every((item, index) => item === expected[index]), cleanAnswer: submitted };
   }
-  if (question.practiceType === 'numeric') {
+  if (practiceType === 'numeric') {
     const numericAnswer = typeof answer === 'number' ? answer : (typeof answer === 'string' && answer.trim() ? Number(answer.trim()) : NaN);
     if (!Number.isFinite(numericAnswer)) return { error: 'Enter a valid number.' };
-    return { isCorrect: Math.abs(numericAnswer - Number(question.answerKey)) <= question.numericTolerance, cleanAnswer: numericAnswer };
+    const tolerance = Number.isFinite(Number(question.numericTolerance)) ? Number(question.numericTolerance) : 0.01;
+    return { isCorrect: Math.abs(numericAnswer - Number(question.answerKey)) <= tolerance, cleanAnswer: numericAnswer };
   }
   return { error: 'This question does not accept an objective answer.' };
 };

@@ -7,11 +7,16 @@ import {
 import { useAuthStore } from '@/store/authStore';
 
 const NAV_GROUPS = [
-  { label: 'Overview', items: [{ to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard', end: true }] },
+  { label: 'Overview', items: [
+    { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard', end: true },
+    { to: '/readiness', icon: Target, label: 'Readiness center', candidateOnly: true },
+    { to: '/copilot', icon: BrainCircuit, label: 'Career copilot', candidateOnly: true },
+  ] },
   { label: 'Practice', items: [
     { to: '/interviews', icon: ClipboardList, label: 'Interviews', end: true },
     { to: '/interviews/new', icon: MessageSquarePlus, label: 'New interview' },
     { to: '/student/coding-practice', icon: Code2, label: 'Coding practice', candidateOnly: true },
+    { to: '/assessments', icon: ClipboardList, label: 'CS assessments', candidateOnly: true },
     { to: '/sessions', icon: History, label: 'Interview history' },
   ] },
   { label: 'Your workspace', items: [

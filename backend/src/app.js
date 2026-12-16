@@ -169,6 +169,10 @@ app.use('/api/review-queue', require('./routes/spacedRepetition.routes'));
 app.use('/api/reports', require('./routes/shareReport.routes'));
 app.use('/api/communication', require('./routes/communicationRound.routes'));
 app.use('/api/negotiation', require('./routes/salaryNegotiation.routes'));
+app.use('/api/career-intelligence', require('./routes/careerIntelligence.routes'));
+app.use('/api/copilot', require('./routes/copilot.routes'));
+app.use('/api/notifications', require('./routes/notification.routes'));
+app.use('/api/assessments', require('./routes/assessment.routes'));
 
 // ─── 404 Catch-all ────────────────────────────────────────────────
 app.use('*', (req, res) =>
