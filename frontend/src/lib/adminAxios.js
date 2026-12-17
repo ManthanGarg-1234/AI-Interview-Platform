@@ -35,10 +35,17 @@ export const getAdminAuth = () => {
 };
 
 // ─── Helper: update access token in localStorage ──────────────────
-export const setAdminAccessToken = (token) => {
+export const setAdminAccessToken = (token, refreshToken = null) => {
   try {
     const current = getAdminAuth();
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...current, accessToken: token }));
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        ...current,
+        accessToken: token,
+        ...(refreshToken ? { refreshToken } : {}),
+      }),
+    );
   } catch { /* ignore */ }
 };
 
@@ -103,8 +110,9 @@ adminApi.interceptors.response.use(
     try {
       const { data } = await axios.post(`${BASE_URL}/admin/auth/refresh`, { refreshToken });
       const newToken = data.accessToken;
+      const newRefreshToken = data.refreshToken;
 
-      setAdminAccessToken(newToken);
+      setAdminAccessToken(newToken, newRefreshToken);
       processQueue(null, newToken);
       originalRequest.headers.Authorization = `Bearer ${newToken}`;
       return adminApi(originalRequest);

@@ -29,7 +29,7 @@ const NAV_GROUPS = [
 ];
 
 const loadCollapsed = () => {
-  try { return localStorage.getItem('careerprep-sidebar-collapsed') === 'true'; }
+  try { return localStorage.getItem('hirepulse-sidebar-collapsed') === 'true'; }
   catch { return false; }
 };
 
@@ -42,7 +42,7 @@ export default function Sidebar({ isOpen, onClose }) {
   const drawerRef = useRef(null);
 
   useEffect(() => {
-    try { localStorage.setItem('careerprep-sidebar-collapsed', String(collapsed)); }
+    try { localStorage.setItem('hirepulse-sidebar-collapsed', String(collapsed)); }
     catch { /* Sidebar preference is optional. */ }
   }, [collapsed]);
 
@@ -115,7 +115,7 @@ function SidebarContent({ user, collapsed, pathname, onNavigate, onLogout }) {
     <div className="flex min-h-0 flex-1 flex-col">
       <div className={`cp-sidebar-brand flex h-[76px] shrink-0 items-center gap-3 border-b px-5 ${collapsed ? 'justify-center px-2' : ''}`}>
         <span className="cp-sidebar-mark grid h-10 w-10 shrink-0 place-items-center rounded-xl text-white"><BrainCircuit size={21} aria-hidden="true" /></span>
-        {!collapsed && <span className="min-w-0"><span className="block font-display text-base font-bold tracking-tight">CareerPrep<span className="cp-brand-wordmark">AI</span></span><span className="cp-sidebar-subtitle block text-[11px]">Interview preparation</span></span>}
+        {!collapsed && <span className="min-w-0"><span className="block font-display text-base font-bold tracking-tight">Hire<span className="cp-brand-wordmark">Pulse</span></span><span className="cp-sidebar-subtitle block text-[11px]">Interview preparation</span></span>}
       </div>
 
       <nav aria-label="Main navigation" className="min-h-0 flex-1 space-y-6 overflow-y-auto px-3 py-5">

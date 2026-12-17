@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, Eye, EyeOff, LoaderCircle, LockKeyhole, Mail } from 'lucide-react';
 import { FcGoogle } from 'react-icons/fc';
 import { useAuthStore } from '@/store/authStore';
@@ -8,6 +8,7 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const login = useAuthStore((state) => state.login);
   const isLoading = useAuthStore((state) => state.isLoading);
   const googleLoginUrl = `${import.meta.env.VITE_API_URL || '/api'}/auth/google`;
@@ -31,7 +32,11 @@ export default function LoginPage() {
 
     const result = await login({ email, password: form.password });
     if (result.success) {
-      navigate('/dashboard', { replace: true });
+      const from = location.state?.from;
+      const safeTarget = typeof from === 'string' && from.startsWith('/') && !from.startsWith('//') && !from.startsWith('/admin')
+        ? from
+        : '/dashboard';
+      navigate(safeTarget, { replace: true });
     } else {
       setFormError(result.message || 'Unable to sign in. Please try again.');
     }
@@ -122,7 +127,7 @@ export default function LoginPage() {
       </form>
 
       <p className="mt-6 text-center text-sm text-[var(--cp-text-muted)]">
-        New to CareerPrepAI?{' '}
+        New to HirePulse?{' '}
         <Link to="/register" className="font-semibold text-[var(--cp-brand)] transition-colors hover:underline">
           Create an account
         </Link>

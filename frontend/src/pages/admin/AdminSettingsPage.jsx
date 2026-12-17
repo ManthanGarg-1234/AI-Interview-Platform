@@ -28,11 +28,11 @@ export default function AdminSettingsPage() {
   // Unified Form settings state
   const [form, setForm] = useState({
     general: {
-      appName: 'AI Interviewer',
+      appName: 'HirePulse',
       logo: '',
       theme: 'dark',
       maintenanceMode: false,
-      supportEmail: 'support@interview.ai',
+      supportEmail: 'support@hirepulse.local',
       supportPhone: '+1 (555) 019-2834',
       socialLinks: { github: '', twitter: '', linkedin: '' },
     },

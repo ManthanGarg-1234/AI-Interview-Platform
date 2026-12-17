@@ -1,7 +1,7 @@
 const express = require('express');
 const { body } = require('express-validator');
 const router = express.Router();
-const { protect } = require('../middleware/auth.middleware');
+const { protect, restrictTo } = require('../middleware/auth.middleware');
 const validate = require('../middleware/validate');
 const {
   createInterview,
@@ -36,7 +36,7 @@ const createValidation = [
   body('resumeId').optional({ nullable: true }).isMongoId(),
 ];
 
-router.use(protect);
+router.use(protect, restrictTo('candidate'));
 
 router.get('/', getMyInterviews);
 router.post('/', createValidation, validate, createInterview);

@@ -154,7 +154,7 @@ exports.downloadAnalysisReport = async (req, res, next) => {
 
   const ats = resume.atsAnalysis || {};
   const lines = [
-    `# CareerPrepAI Resume Analysis Report`,
+    `# HirePulse Resume Analysis Report`,
     ``,
     `- **File:** ${resume.originalName}`,
     `- **Version:** ${resume.versionLabel || `v${resume.versionNumber || 1}`}`,

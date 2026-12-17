@@ -21,7 +21,7 @@ export default function AuthLayout() {
         <div className="flex items-center justify-between">
           <Link to="/" className="flex items-center gap-3 text-white">
             <span className="cp-auth-logo"><BrainCircuit size={22} aria-hidden="true" /></span>
-            <span className="font-display text-lg font-bold tracking-tight text-white">CareerPrep Studio</span>
+            <span className="font-display text-lg font-bold tracking-tight text-white">HirePulse</span>
           </Link>
           <ThemeToggle />
         </div>
@@ -54,7 +54,7 @@ export default function AuthLayout() {
         </motion.div>
 
         <div className="flex items-center justify-between text-xs text-[#B6A493]">
-          <span>CareerPrep Studio · Practice with intent.</span>
+          <span>HirePulse · Practice with intent.</span>
           <Link to="/" className="inline-flex items-center gap-1 text-[#E8AC4B] hover:underline">
             Explore overview <ArrowUpRight size={13} aria-hidden="true" />
           </Link>
@@ -66,7 +66,7 @@ export default function AuthLayout() {
           <div className="mb-7 flex items-center justify-between gap-3 lg:hidden">
             <Link to="/" className="flex items-center gap-2.5 text-ink">
               <span className="cp-auth-mobile-logo"><BrainCircuit size={20} aria-hidden="true" /></span>
-              <span className="font-display text-lg font-bold tracking-tight">CareerPrep Studio</span>
+              <span className="font-display text-lg font-bold tracking-tight">HirePulse</span>
             </Link>
             <ThemeToggle />
           </div>
@@ -81,7 +81,7 @@ export default function AuthLayout() {
           </motion.div>
 
           <p className="mt-6 text-center text-xs text-ink-muted">
-            CareerPrep Studio · Evidence-based interview preparation
+            HirePulse · Evidence-based interview preparation
           </p>
         </div>
       </section>

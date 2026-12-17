@@ -9,15 +9,24 @@ const logger = require('./config/logger');
 const { connectDB, disconnectDB } = require('./config/db');
 const { connect: connectRedis, disconnect: disconnectRedis, isRedisEnabled } = require('./config/redis');
 const initSocket = require('./socket');
+const { validateJwtConfiguration } = require('./utils/jwt.utils');
+const { validateEncryptionConfig } = require('./utils/crypto.utils');
+const { registerAllJobHandlers } = require('./services/jobHandlers');
+const { startJobWorker, stopJobWorker } = require('./services/jobQueue.service');
 
 const PORT = process.env.PORT || 5000;
 
 let server = null;
 
 async function startServer() {
+  validateJwtConfiguration();
+  validateEncryptionConfig();
   const dbConnected = await connectDB();
   if (!dbConnected) {
     logger.error('MongoDB failed to connect on startup. Server readiness endpoint will report 503 until connected.');
+  } else {
+    registerAllJobHandlers();
+    startJobWorker();
   }
 
   if (isRedisEnabled()) {
@@ -34,6 +43,7 @@ async function startServer() {
 
 const shutdown = (signal, exitCode = 0) => {
   logger.info(`${signal} received. Shutting down gracefully...`);
+  stopJobWorker();
   const finish = async () => {
     await disconnectRedis().catch(() => {});
     await disconnectDB().catch(() => {});

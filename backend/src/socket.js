@@ -1,5 +1,4 @@
 const { Server } = require('socket.io');
-const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
 require('dotenv').config();
 
@@ -8,6 +7,7 @@ const logger = require('./config/logger');
 const User = require('./models/User.model');
 const Session = require('./models/Session.model');
 const SystemPrompt = require('./models/SystemPrompt.model');
+const { verifyAccessToken } = require('./utils/jwt.utils');
 
 const GROQ_MODEL = process.env.GROQ_MODEL || 'llama-3.3-70b-versatile';
 const MAX_QUESTION_LEN = 2000;
@@ -68,9 +68,9 @@ const authenticateSocket = async (socket, next) => {
       return next(new Error('Authentication is unavailable.'));
     }
 
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = verifyAccessToken(token, 'candidate');
     const user = await User.findById(decoded.id).select('+passwordChangedAt');
-    if (!user || !user.isActive || user.isBanned) {
+    if (!user || user.deletedAt || !user.isActive || user.isBanned) {
       socketMetrics.authRejections += 1;
       return next(new Error('Unauthorized account.'));
     }

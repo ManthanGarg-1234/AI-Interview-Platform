@@ -1,10 +1,14 @@
 jest.mock('../models/Session.model', () => ({ findById: jest.fn() }));
 jest.mock('../models/Interview.model', () => ({ findById: jest.fn() }));
 jest.mock('../config/logger', () => ({ warn: jest.fn(), error: jest.fn() }));
+jest.mock('../config/db', () => ({ isDBReady: jest.fn(() => false) }));
+jest.mock('./jobQueue.service', () => ({ enqueueJob: jest.fn() }));
 jest.mock('./ai.service', () => ({ evaluateAnswer: jest.fn() }));
 
 const Session = require('../models/Session.model');
 const Interview = require('../models/Interview.model');
+const { isDBReady } = require('../config/db');
+const { enqueueJob } = require('./jobQueue.service');
 const { evaluateAnswer } = require('./ai.service');
 const { enqueueSessionEvaluation } = require('./sessionEvaluationQueue');
 
@@ -102,5 +106,29 @@ describe('session evaluation queue', () => {
     expect(session.overallScore).toBe(75);
     expect(session.skillEvaluation[0].name).toBe('Accuracy');
     expect(session.save).toHaveBeenCalledTimes(2);
+  });
+
+  test('enqueues durable BackgroundJob with idempotencyKey when DB is connected', async () => {
+    isDBReady.mockReturnValueOnce(true);
+    const lean = jest.fn().mockResolvedValue({
+      answers: [
+        { _id: 'ans-1', evaluationStatus: 'pending' },
+        { _id: 'ans-2', evaluationStatus: 'complete' },
+      ],
+    });
+    Session.findById.mockReturnValueOnce({ select: jest.fn(() => ({ lean })) });
+    enqueueJob.mockResolvedValueOnce({ job: { _id: 'job-99' }, deduplicated: false });
+
+    const res = await enqueueSessionEvaluation('session-durable');
+
+    expect(enqueueJob).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'session_evaluation',
+        payload: { sessionId: 'session-durable' },
+        idempotencyKey: expect.stringMatching(/^session_eval:session-durable:/),
+        maxAttempts: 3,
+      }),
+    );
+    expect(res.job._id).toBe('job-99');
   });
 });

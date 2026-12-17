@@ -7,6 +7,11 @@
 
 const SystemSetting = require('../models/SystemSetting.model');
 const AppError      = require('../utils/AppError');
+const { encryptSecret, decryptSecret } = require('../utils/crypto.utils');
+const { isDBReady } = require('../config/db');
+const { isReady: isRedisReady, isRedisEnabled } = require('../config/redis');
+const { getAiMetrics } = require('../services/aiClient');
+const { recordAuditEvent } = require('../services/audit.service');
 
 // Fetch settings (with auto-seed fallback)
 const getOrCreateSettings = async () => {
@@ -14,11 +19,11 @@ const getOrCreateSettings = async () => {
   if (!settings) {
     settings = await SystemSetting.create({
       general: {
-        appName: 'AI Interviewer',
+        appName: 'HirePulse',
         logo: '',
         theme: 'dark',
         maintenanceMode: false,
-        supportEmail: 'support@interview.ai',
+        supportEmail: 'support@hirepulse.local',
         supportPhone: '+1 (555) 019-2834',
         socialLinks: { github: '', twitter: '', linkedin: '' },
       },
@@ -46,10 +51,44 @@ const getOrCreateSettings = async () => {
   return settings;
 };
 
+const maskSecret = (val) => {
+  const plain = decryptSecret(val);
+  if (!plain || typeof plain !== 'string') return '';
+  if (plain.length <= 4) return '••••';
+  return `••••${plain.slice(-4)}`;
+};
+
+const sanitizeSettingsForClient = (settingsDoc) => {
+  const settings = settingsDoc.toObject ? settingsDoc.toObject() : JSON.parse(JSON.stringify(settingsDoc));
+  if (settings.security?.apiKeys) {
+    settings.security.apiKeys = {
+      groqConfigured: Boolean(decryptSecret(settings.security.apiKeys.groq)),
+      stripeConfigured: Boolean(decryptSecret(settings.security.apiKeys.stripe)),
+      groq: maskSecret(settings.security.apiKeys.groq),
+      stripe: maskSecret(settings.security.apiKeys.stripe),
+    };
+  }
+  if (settings.storage?.cloudinary) {
+    settings.storage.cloudinary = {
+      ...settings.storage.cloudinary,
+      apiSecretConfigured: Boolean(decryptSecret(settings.storage.cloudinary.apiSecret)),
+      apiSecret: maskSecret(settings.storage.cloudinary.apiSecret),
+    };
+  }
+  if (settings.storage?.aws) {
+    settings.storage.aws = {
+      ...settings.storage.aws,
+      secretKeyConfigured: Boolean(decryptSecret(settings.storage.aws.secretKey)),
+      secretKey: maskSecret(settings.storage.aws.secretKey),
+    };
+  }
+  return settings;
+};
+
 // ─── GET /api/admin/settings ───────────────────────────────────────
 exports.getSettings = async (req, res) => {
   const settings = await getOrCreateSettings();
-  res.status(200).json({ success: true, settings });
+  res.status(200).json({ success: true, settings: sanitizeSettingsForClient(settings) });
 };
 
 // ─── PATCH /api/admin/settings ─────────────────────────────────────
@@ -77,8 +116,12 @@ exports.saveSettings = async (req, res) => {
   if (security) {
     if (security.jwtExpiry !== undefined) settings.security.jwtExpiry = security.jwtExpiry;
     if (security.apiKeys) {
-      if (security.apiKeys.groq !== undefined)      settings.security.apiKeys.groq      = security.apiKeys.groq;
-      if (security.apiKeys.stripe !== undefined)    settings.security.apiKeys.groq      = security.apiKeys.stripe;
+      if (security.apiKeys.groq !== undefined && !String(security.apiKeys.groq).startsWith('••••')) {
+        settings.security.apiKeys.groq = encryptSecret(security.apiKeys.groq);
+      }
+      if (security.apiKeys.stripe !== undefined && !String(security.apiKeys.stripe).startsWith('••••')) {
+        settings.security.apiKeys.stripe = encryptSecret(security.apiKeys.stripe);
+      }
     }
     if (security.rateLimits) {
       if (security.rateLimits.windowMs !== undefined)    settings.security.rateLimits.windowMs    = security.rateLimits.windowMs;
@@ -99,13 +142,17 @@ exports.saveSettings = async (req, res) => {
     if (storage.cloudinary) {
       if (storage.cloudinary.cloudName !== undefined) settings.storage.cloudinary.cloudName = storage.cloudinary.cloudName;
       if (storage.cloudinary.apiKey !== undefined)    settings.storage.cloudinary.apiKey    = storage.cloudinary.apiKey;
-      if (storage.cloudinary.apiSecret !== undefined) settings.storage.cloudinary.apiSecret = storage.cloudinary.apiSecret;
+      if (storage.cloudinary.apiSecret !== undefined && !String(storage.cloudinary.apiSecret).startsWith('••••')) {
+        settings.storage.cloudinary.apiSecret = encryptSecret(storage.cloudinary.apiSecret);
+      }
     }
     if (storage.aws) {
       if (storage.aws.bucket !== undefined)    settings.storage.aws.bucket    = storage.aws.bucket;
       if (storage.aws.region !== undefined)    settings.storage.aws.region    = storage.aws.region;
       if (storage.aws.accessKey !== undefined) settings.storage.aws.accessKey = storage.aws.accessKey;
-      if (storage.aws.secretKey !== undefined) settings.storage.aws.secretKey = storage.aws.secretKey;
+      if (storage.aws.secretKey !== undefined && !String(storage.aws.secretKey).startsWith('••••')) {
+        settings.storage.aws.secretKey = encryptSecret(storage.aws.secretKey);
+      }
     }
   }
 
@@ -118,6 +165,30 @@ exports.saveSettings = async (req, res) => {
   }
 
   await settings.save();
+  await recordAuditEvent({
+    category: 'admin',
+    action: 'ADMIN_SETTINGS_UPDATED',
+    status: 'info',
+    outcome: 'success',
+    actorId: req.admin?._id,
+    actorRole: req.admin?.role,
+    targetType: 'SystemSetting',
+    targetId: settings._id,
+    details: 'Administrator updated platform runtime settings',
+    req,
+  });
+  res.status(200).json({ success: true, settings: sanitizeSettingsForClient(settings) });
+};
 
-  res.status(200).json({ success: true, settings });
+// ─── POST /api/admin/settings/test-connection ──────────────────────
+exports.testSettingsConnection = async (req, res) => {
+  const ai = getAiMetrics();
+  res.status(200).json({
+    success: true,
+    connections: {
+      database: { ok: isDBReady(), status: isDBReady() ? 'connected' : 'disconnected' },
+      redis: { ok: !isRedisEnabled() || isRedisReady(), status: !isRedisEnabled() ? 'disabled' : isRedisReady() ? 'connected' : 'disconnected' },
+      aiProvider: { ok: ai.configured, status: ai.configured ? 'configured' : 'unconfigured', model: ai.model },
+    },
+  });
 };

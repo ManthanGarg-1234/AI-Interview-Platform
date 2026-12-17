@@ -407,12 +407,47 @@ async function getReadinessReport(userId, { forceRefresh = false } = {}) {
   const history = await ReadinessSnapshot.find({ userId })
     .sort({ createdAt: -1 })
     .limit(12)
-    .select('overallScore coverageRatio confidence createdAt')
+    .select('overallScore coverageRatio confidence pillars createdAt')
     .lean();
+
+  const orderedHistory = history.reverse();
+  let scoreChange = null;
+  if (orderedHistory.length >= 2) {
+    const prev = orderedHistory[orderedHistory.length - 2];
+    const curr = orderedHistory[orderedHistory.length - 1];
+    if (Number.isFinite(curr?.overallScore) && Number.isFinite(prev?.overallScore)) {
+      const delta = curr.overallScore - prev.overallScore;
+      const prevPillars = new Map((prev.pillars || []).map((p) => [p.key, p.score]));
+      const pillarDeltas = (curr.pillars || [])
+        .map((p) => {
+          const oldScore = prevPillars.get(p.key);
+          if (!Number.isFinite(p.score) || !Number.isFinite(oldScore)) return null;
+          return { key: p.key, label: p.label, delta: p.score - oldScore };
+        })
+        .filter((d) => d && d.delta !== 0);
+
+      scoreChange = {
+        delta,
+        previousScore: prev.overallScore,
+        currentScore: curr.overallScore,
+        pillarDeltas,
+        summary:
+          delta === 0
+            ? 'Overall readiness score is unchanged since your last snapshot.'
+            : `Overall readiness ${delta > 0 ? 'improved' : 'decreased'} by ${Math.abs(delta)} points (${prev.overallScore} → ${curr.overallScore}).`,
+      };
+    }
+  }
 
   return {
     readiness: current,
-    history: history.reverse(),
+    scoreChange,
+    history: orderedHistory.map(({ overallScore, coverageRatio, confidence, createdAt }) => ({
+      overallScore,
+      coverageRatio,
+      confidence,
+      createdAt,
+    })),
   };
 }
 

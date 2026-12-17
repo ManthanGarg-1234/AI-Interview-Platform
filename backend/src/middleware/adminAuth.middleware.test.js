@@ -16,7 +16,7 @@ describe('admin route authorization', () => {
   });
 
   test('rejects candidate tokens at the server boundary', async () => {
-    jwt.verify.mockReturnValue({ id: 'candidate-1', iat: 1 });
+    jwt.verify.mockReturnValue({ id: 'candidate-1', aud: 'admin', iat: 1 });
     User.findById.mockReturnValue({ select: jest.fn().mockResolvedValue({ role: 'candidate', isActive: true, isBanned: false, changedPasswordAfter: () => false }) });
     const next = jest.fn();
     await protectAdmin({ headers: { authorization: 'Bearer candidate-token' } }, {}, next);
@@ -25,7 +25,7 @@ describe('admin route authorization', () => {
 
   test('attaches an active admin before allowing analytics access', async () => {
     const admin = { _id: 'admin-1', role: 'admin', isActive: true, isBanned: false, changedPasswordAfter: () => false };
-    jwt.verify.mockReturnValue({ id: 'admin-1', iat: 1 });
+    jwt.verify.mockReturnValue({ id: 'admin-1', aud: 'admin', iat: 1 });
     User.findById.mockReturnValue({ select: jest.fn().mockResolvedValue(admin) });
     const req = { headers: { authorization: 'Bearer admin-token' } };
     const next = jest.fn();
@@ -45,7 +45,7 @@ describe('admin route authorization', () => {
 
   test('allows support and content_manager roles through protectAdmin for RBAC checks', async () => {
     const supportUser = { _id: 'support-1', role: 'support', isActive: true, isBanned: false, changedPasswordAfter: () => false };
-    jwt.verify.mockReturnValue({ id: 'support-1', iat: 1 });
+    jwt.verify.mockReturnValue({ id: 'support-1', aud: 'admin', iat: 1 });
     User.findById.mockReturnValue({ select: jest.fn().mockResolvedValue(supportUser) });
     const req = { headers: { authorization: 'Bearer support-token' } };
     const next = jest.fn();

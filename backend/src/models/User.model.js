@@ -127,8 +127,51 @@ const userSchema = new mongoose.Schema(
       default: 0,
     },
     passwordChangedAt: Date,
+    deletedAt: {
+      type: Date,
+      default: null,
+      index: true,
+    },
+    suspendedReason: {
+      type: String,
+      default: '',
+      maxlength: 500,
+    },
+    supportNotes: {
+      type: [
+        {
+          note: { type: String, required: true, trim: true, maxlength: 1000 },
+          adminId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+          adminName: { type: String, default: '' },
+          createdAt: { type: Date, default: Date.now },
+        },
+      ],
+      default: [],
+      select: false,
+    },
+    notificationPreferences: {
+      emailEnabled: { type: Boolean, default: true },
+      interviewReminders: { type: Boolean, default: true },
+      applicationReminders: { type: Boolean, default: true },
+      learningReminders: { type: Boolean, default: true },
+    },
     refreshToken: {
       type: String,
+      select: false,
+    },
+    refreshTokens: {
+      type: [
+        {
+          tokenHash: { type: String, required: true },
+          familyId: { type: String, required: true },
+          audience: { type: String, enum: ['candidate', 'admin'], required: true },
+          expiresAt: { type: Date, required: true },
+          createdAt: { type: Date, default: Date.now },
+          revokedAt: { type: Date, default: null },
+          replacedByHash: { type: String, default: null },
+        },
+      ],
+      default: [],
       select: false,
     },
   },

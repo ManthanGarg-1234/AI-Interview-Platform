@@ -8,12 +8,14 @@
 
 const AuditLog = require('../models/AuditLog.model');
 
+const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 // ─── GET /api/admin/logs ───────────────────────────────────────────
 exports.getAllLogs = async (req, res) => {
-  const page  = parseInt(req.query.page)  || 1;
-  const limit = parseInt(req.query.limit) || 12;
+  const page  = Math.max(1, parseInt(req.query.page, 10) || 1);
+  const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 12));
   const skip  = (page - 1) * limit;
-  const search   = req.query.search || '';
+  const search   = String(req.query.search || '').trim().slice(0, 100);
   const category = req.query.category;
   const status   = req.query.status;
 
@@ -27,9 +29,10 @@ exports.getAllLogs = async (req, res) => {
   }
 
   if (search) {
+    const safeSearch = escapeRegex(search);
     filter.$or = [
-      { action:  { $regex: search, $options: 'i' } },
-      { details: { $regex: search, $options: 'i' } }
+      { action:  { $regex: safeSearch, $options: 'i' } },
+      { details: { $regex: safeSearch, $options: 'i' } }
     ];
   }
 

@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const multer = require('multer');
-const { protect } = require('../middleware/auth.middleware');
+const { protect, restrictTo } = require('../middleware/auth.middleware');
 const AppError = require('../utils/AppError');
 const { rateLimit } = require('express-rate-limit');
 const {
@@ -23,7 +23,7 @@ const avatarUpload = multer({ storage: multer.memoryStorage(), limits: { fileSiz
 } });
 const analysisLimit = rateLimit({ windowMs: 60 * 60 * 1000, limit: 5, standardHeaders: 'draft-7', legacyHeaders: false, message: { success: false, message: 'Profile analysis limit reached. Try again later.' } });
 
-router.use(protect); // all user routes are protected
+router.use(protect, restrictTo('candidate')); // all user routes are candidate-only
 
 router.get('/profile', getProfile);
 router.put('/profile', updateProfile);

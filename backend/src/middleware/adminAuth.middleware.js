@@ -13,9 +13,9 @@
  *   requireSuperAdmin — further restricts to super_admin only
  */
 
-const jwt     = require('jsonwebtoken');
-const User    = require('../models/User.model');
+const User = require('../models/User.model');
 const AppError = require('../utils/AppError');
+const { verifyAccessToken } = require('../utils/jwt.utils');
 
 const ADMIN_ROLES = ['admin', 'super_admin', 'support', 'content_manager'];
 
@@ -35,10 +35,10 @@ exports.protectAdmin = async (req, res, next) => {
   }
 
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = verifyAccessToken(token, 'admin');
 
     const user = await User.findById(decoded.id).select('+passwordChangedAt');
-    if (!user) {
+    if (!user || user.deletedAt) {
       return next(new AppError('The admin account no longer exists.', 401));
     }
 

@@ -26,17 +26,17 @@ describe('application theme preference', () => {
     render(<AppProvider><ThemeToggle /></AppProvider>);
 
     await waitFor(() => expect(document.documentElement.dataset.theme).toBe('light'));
-    expect(localStorage.getItem('careerprep-theme')).toBe('light');
+    expect(localStorage.getItem('hirepulse-theme')).toBe('light');
     await user.click(screen.getByRole('button', { name: /switch to dark theme/i }));
     await waitFor(() => expect(document.documentElement.dataset.theme).toBe('dark'));
     expect(document.documentElement.classList.contains('dark')).toBe(true);
-    expect(localStorage.getItem('careerprep-theme')).toBe('dark');
+    expect(localStorage.getItem('hirepulse-theme')).toBe('dark');
   });
 
   it('migrates an existing admin theme preference into the shared theme setting', async () => {
     localStorage.setItem('admin-dark-mode', 'true');
     render(<AppProvider><ThemeToggle /></AppProvider>);
     await waitFor(() => expect(document.documentElement.dataset.theme).toBe('dark'));
-    expect(localStorage.getItem('careerprep-theme')).toBe('dark');
+    expect(localStorage.getItem('hirepulse-theme')).toBe('dark');
   });
 });

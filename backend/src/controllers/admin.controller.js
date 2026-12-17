@@ -5,7 +5,9 @@ const Session     = require('../models/Session.model');
 const Resume      = require('../models/Resume.model');
 const Transaction = require('../models/Transaction.model');
 const AuditLog    = require('../models/AuditLog.model');
+const SupportCase = require('../models/SupportCase.model');
 const AppError    = require('../utils/AppError');
+const { recordAuditEvent } = require('../services/audit.service');
 const { getAiMetrics } = require('../services/aiClient');
 const { getSocketMetrics } = require('../socket');
 
@@ -224,10 +226,18 @@ exports.getStats = async (req, res) => {
     };
   });
 
-  // System warning / error logs from database
-  const failures = await AuditLog.find({ status: { $in: ['failed', 'warning'] } })
-    .sort('-createdAt')
-    .limit(5);
+  // System warning / error logs & operational counts from database
+  const [failures, failedAiEvaluations, resumeFailures, pendingSupportCases, recentPrivilegedActions] = await Promise.all([
+    AuditLog.find({ status: { $in: ['failed', 'warning'] } }).sort('-createdAt').limit(5),
+    Session.countDocuments({ evaluationStatus: { $in: ['failed', 'partial'] } }),
+    Resume.countDocuments({ parseStatus: 'failed' }),
+    SupportCase.countDocuments({ status: { $in: ['open', 'in_progress'] } }),
+    AuditLog.find({ category: { $in: ['admin', 'security', 'support'] } })
+      .sort('-createdAt')
+      .limit(8)
+      .populate({ path: 'actorId', select: 'name email role' })
+      .lean(),
+  ]);
 
   const recentErrors = failures.map(f => ({
     id: f._id,
@@ -237,6 +247,10 @@ exports.getStats = async (req, res) => {
     severity: f.status,
   }));
 
+  const completionRate = totalSessions > 0
+    ? Number(((completedSessions / totalSessions) * 100).toFixed(1))
+    : 0;
+
   res.status(200).json({
     success: true,
     data: {
@@ -245,6 +259,13 @@ exports.getStats = async (req, res) => {
       freeUsers,
       interviewsToday,
       totalInterviews,
+      totalSessions,
+      completedSessions,
+      interviewCompletionRate: completionRate,
+      failedAiEvaluations,
+      resumeFailures,
+      pendingSupportCases,
+      recentPrivilegedActions,
       jobsCount,
       applicationsCount,
       totalRevenue,
@@ -349,6 +370,18 @@ exports.updateUser = async (req, res, next) => {
   if (target.email?.toLowerCase() === PROTECTED_ADMIN_EMAIL && role && role !== 'super_admin') {
     return next(new AppError('Cannot change the role of the super admin.', 403));
   }
+  if (role !== undefined && role !== target.role && req.admin?.role !== 'super_admin') {
+    return next(new AppError('Only a Super Admin can change user roles.', 403));
+  }
+
+  const beforeSnapshot = {
+    name: target.name,
+    role: target.role,
+    isActive: target.isActive,
+    isBanned: target.isBanned,
+    isPremium: target.isPremium,
+    credits: target.credits,
+  };
 
   const allowedFields = {};
   if (name !== undefined) allowedFields.name = name;
@@ -357,6 +390,9 @@ exports.updateUser = async (req, res, next) => {
   if (isBanned !== undefined) allowedFields.isBanned = isBanned;
   if (isPremium !== undefined) allowedFields.isPremium = isPremium;
   if (credits !== undefined) allowedFields.credits = credits;
+  if (isActive === false || isBanned === true) {
+    allowedFields.refreshTokens = [];
+  }
 
   if (creditsChange !== undefined) {
     allowedFields.$inc = { credits: creditsChange };
@@ -364,6 +400,28 @@ exports.updateUser = async (req, res, next) => {
 
   const user = await User.findByIdAndUpdate(req.params.id, allowedFields, {
     new: true, runValidators: true,
+  });
+
+  await recordAuditEvent({
+    category: 'admin',
+    action: 'ADMIN_USER_UPDATED',
+    status: 'success',
+    outcome: 'success',
+    actorId: req.admin?._id,
+    actorRole: req.admin?.role,
+    targetType: 'User',
+    targetId: target._id,
+    before: beforeSnapshot,
+    after: {
+      name: user.name,
+      role: user.role,
+      isActive: user.isActive,
+      isBanned: user.isBanned,
+      isPremium: user.isPremium,
+      credits: user.credits,
+    },
+    details: `Admin updated user ${target.email}`,
+    req,
   });
 
   res.status(200).json({ success: true, user });
@@ -379,6 +437,10 @@ exports.bulkUserAction = async (req, res, next) => {
 
   if (!['activate', 'deactivate', 'ban', 'unban', 'delete'].includes(action)) {
     return next(new AppError('Invalid bulk action.', 400));
+  }
+
+  if (action === 'delete' && req.admin?.role !== 'super_admin') {
+    return next(new AppError('Bulk deletion requires Super Admin privileges.', 403));
   }
 
   // Prevent modifying the super admin in bulk actions
@@ -398,9 +460,9 @@ exports.bulkUserAction = async (req, res, next) => {
   if (action === 'activate') {
     await User.updateMany({ _id: { $in: safeUserIds } }, { isActive: true });
   } else if (action === 'deactivate') {
-    await User.updateMany({ _id: { $in: safeUserIds } }, { isActive: false });
+    await User.updateMany({ _id: { $in: safeUserIds } }, { isActive: false, refreshTokens: [] });
   } else if (action === 'ban') {
-    await User.updateMany({ _id: { $in: safeUserIds } }, { isBanned: true });
+    await User.updateMany({ _id: { $in: safeUserIds } }, { isBanned: true, refreshTokens: [] });
   } else if (action === 'unban') {
     await User.updateMany({ _id: { $in: safeUserIds } }, { isBanned: false });
   } else if (action === 'delete') {
@@ -412,6 +474,19 @@ exports.bulkUserAction = async (req, res, next) => {
       User.deleteMany({ _id: { $in: safeUserIds } }),
     ]);
   }
+
+  await recordAuditEvent({
+    category: 'admin',
+    action: `ADMIN_BULK_USER_${action.toUpperCase()}`,
+    status: 'success',
+    outcome: 'success',
+    actorId: req.admin?._id,
+    actorRole: req.admin?.role,
+    targetType: 'User',
+    details: `Bulk ${action} applied to ${safeUserIds.length} user(s)`,
+    metadata: { count: safeUserIds.length, userIds: safeUserIds.map(String) },
+    req,
+  });
 
   res.status(200).json({
     success: true,
@@ -436,7 +511,154 @@ exports.deleteUser = async (req, res, next) => {
     user.deleteOne(),
   ]);
 
+  await recordAuditEvent({
+    category: 'admin',
+    action: 'ADMIN_USER_DELETED',
+    status: 'warning',
+    outcome: 'success',
+    actorId: req.admin?._id,
+    actorRole: req.admin?.role,
+    targetType: 'User',
+    targetId: user._id,
+    before: { email: user.email, role: user.role },
+    details: `Super Admin permanently deleted user ${user.email}`,
+    req,
+  });
+
   res.status(200).json({ success: true, message: 'User and all associated data deleted.' });
+};
+
+// ─── POST /api/admin/users/:id/notes ───────────────────────────────
+exports.addUserSupportNote = async (req, res, next) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return next(new AppError('Invalid user ID.', 400));
+  const note = String(req.body?.note || '').trim();
+  if (!note) return next(new AppError('Note text is required.', 400));
+
+  const user = await User.findById(req.params.id).select('+supportNotes');
+  if (!user) return next(new AppError('User not found.', 404));
+
+  user.supportNotes.push({
+    note: note.slice(0, 1000),
+    adminId: req.admin._id,
+    adminName: req.admin.name || 'Admin',
+  });
+  await user.save({ validateBeforeSave: false });
+
+  await recordAuditEvent({
+    category: 'support',
+    action: 'ADMIN_USER_NOTE_ADDED',
+    status: 'info',
+    outcome: 'success',
+    actorId: req.admin._id,
+    actorRole: req.admin.role,
+    targetType: 'User',
+    targetId: user._id,
+    details: `Added support note on user ${user.email}`,
+    req,
+  });
+
+  res.status(201).json({ success: true, supportNotes: user.supportNotes });
+};
+
+// ─── GET /api/admin/users/:id/audit ────────────────────────────────
+exports.getUserAuditHistory = async (req, res, next) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return next(new AppError('Invalid user ID.', 400));
+  const logs = await AuditLog.find({
+    $or: [{ userId: req.params.id }, { actorId: req.params.id }, { targetId: String(req.params.id) }],
+  })
+    .sort('-createdAt')
+    .limit(50)
+    .lean();
+
+  res.status(200).json({ success: true, logs });
+};
+
+// ─── GET /api/admin/users/:id/export ───────────────────────────────
+exports.exportUserData = async (req, res, next) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return next(new AppError('Invalid user ID.', 400));
+  const user = await User.findById(req.params.id).lean();
+  if (!user) return next(new AppError('User not found.', 404));
+
+  const [interviews, sessions, resumes] = await Promise.all([
+    Interview.find({ userId: user._id }).lean(),
+    Session.find({ userId: user._id }).lean(),
+    Resume.find({ userId: user._id }).select('-extractedText').lean(),
+  ]);
+
+  await recordAuditEvent({
+    category: 'admin',
+    action: 'ADMIN_USER_DATA_EXPORTED',
+    status: 'info',
+    outcome: 'success',
+    actorId: req.admin._id,
+    actorRole: req.admin.role,
+    targetType: 'User',
+    targetId: user._id,
+    details: `Admin exported data bundle for ${user.email}`,
+    req,
+  });
+
+  res.status(200).json({
+    success: true,
+    exportedAt: new Date().toISOString(),
+    data: { user, interviews, sessions, resumes },
+  });
+};
+
+// ─── POST /api/admin/users/:id/soft-delete ─────────────────────────
+exports.softDeleteUser = async (req, res, next) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return next(new AppError('Invalid user ID.', 400));
+  const user = await User.findById(req.params.id).select('+refreshTokens');
+  if (!user) return next(new AppError('User not found.', 404));
+  if (user.email?.toLowerCase() === PROTECTED_ADMIN_EMAIL) {
+    return next(new AppError('Cannot soft-delete the super admin account.', 403));
+  }
+
+  user.deletedAt = new Date();
+  user.isActive = false;
+  user.refreshTokens = [];
+  await user.save({ validateBeforeSave: false });
+
+  await recordAuditEvent({
+    category: 'admin',
+    action: 'ADMIN_USER_SOFT_DELETED',
+    status: 'warning',
+    outcome: 'success',
+    actorId: req.admin._id,
+    actorRole: req.admin.role,
+    targetType: 'User',
+    targetId: user._id,
+    details: `Soft-deleted user ${user.email}`,
+    req,
+  });
+
+  res.status(200).json({ success: true, message: 'User soft-deleted and sessions revoked.' });
+};
+
+// ─── POST /api/admin/users/:id/restore ─────────────────────────────
+exports.restoreUser = async (req, res, next) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return next(new AppError('Invalid user ID.', 400));
+  const user = await User.findById(req.params.id);
+  if (!user) return next(new AppError('User not found.', 404));
+
+  user.deletedAt = null;
+  user.isActive = true;
+  await user.save({ validateBeforeSave: false });
+
+  await recordAuditEvent({
+    category: 'admin',
+    action: 'ADMIN_USER_RESTORED',
+    status: 'success',
+    outcome: 'success',
+    actorId: req.admin._id,
+    actorRole: req.admin.role,
+    targetType: 'User',
+    targetId: user._id,
+    details: `Restored soft-deleted user ${user.email}`,
+    req,
+  });
+
+  res.status(200).json({ success: true, user });
 };
 
 // ─── GET /api/admin/interviews ─────────────────────────────────────

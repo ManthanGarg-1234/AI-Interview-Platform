@@ -83,30 +83,44 @@ export const AdminAuthContext = createContext(null);
 export const AdminAuthProvider = ({ children }) => {
   const [state, dispatch] = useReducer(adminAuthReducer, initialState);
 
-  // ── Restore admin session from localStorage on mount ──────────
+  // ── Restore admin session from localStorage & verify on mount ─
   useEffect(() => {
-    const restore = () => {
+    let active = true;
+    const restore = async () => {
       try {
         const stored = localStorage.getItem(STORAGE_KEY);
         if (!stored) {
-          dispatch({ type: ACTIONS.SET_LOADING, payload: false });
+          if (active) dispatch({ type: ACTIONS.SET_LOADING, payload: false });
           return;
         }
         const { admin, accessToken, refreshToken } = JSON.parse(stored);
-        if (admin && accessToken) {
+        if (!admin || !accessToken) {
+          if (active) dispatch({ type: ACTIONS.SET_LOADING, payload: false });
+          return;
+        }
+        try {
+          const { data } = await adminApi.get('/admin/auth/me');
+          if (!active) return;
           dispatch({
             type: ACTIONS.AUTH_SUCCESS,
-            payload: { admin, accessToken, refreshToken },
+            payload: {
+              admin: data?.admin || admin,
+              accessToken,
+              refreshToken,
+            },
           });
-        } else {
-          dispatch({ type: ACTIONS.SET_LOADING, payload: false });
+        } catch {
+          if (!active) return;
+          clearAdminAuth();
+          dispatch({ type: ACTIONS.LOGOUT });
         }
       } catch {
         clearAdminAuth();
-        dispatch({ type: ACTIONS.SET_LOADING, payload: false });
+        if (active) dispatch({ type: ACTIONS.SET_LOADING, payload: false });
       }
     };
     restore();
+    return () => { active = false; };
   }, []);
 
   // ── Persist admin auth to localStorage on changes ─────────────
@@ -154,10 +168,11 @@ export const AdminAuthProvider = ({ children }) => {
 
   const adminLogout = useCallback(async () => {
     try {
-      await adminApi.post('/admin/auth/logout');
+      await adminApi.post('/admin/auth/logout', { refreshToken: state.refreshToken });
     } catch { /* ignore — logout is local-first */ }
+    clearAdminAuth();
     dispatch({ type: ACTIONS.LOGOUT });
-  }, []);
+  }, [state.refreshToken]);
 
   const clearError = useCallback(() => {
     dispatch({ type: ACTIONS.CLEAR_ERROR });
@@ -176,7 +191,8 @@ export const AdminAuthProvider = ({ children }) => {
       'view:templates', 'create:templates', 'update:templates', 'delete:templates',
       'view:payments', 'view:scraper', 'run:scraper',
       'view:prompts', 'update:prompts',
-      'view:logs', 'view:analytics', 'view:settings', 'update:settings'
+      'view:logs', 'view:analytics', 'view:settings', 'update:settings',
+      'view:support', 'update:support'
     ],
     content_manager: [
       'view:jobs', 'create:jobs', 'update:jobs', 'delete:jobs',
@@ -187,6 +203,7 @@ export const AdminAuthProvider = ({ children }) => {
       'view:users', 'update:users',
       'view:payments', 'refund:payments',
       'view:logs',
+      'view:support', 'update:support',
     ],
   };
 

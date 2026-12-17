@@ -124,3 +124,54 @@ export const getAdminAnalytics = (params) =>
 // ── Logs ───────────────────────────────────────────────────────────
 export const getAdminLogs = (params) =>
   adminApi.get('/admin/logs', { params }).then((r) => r.data.data);
+
+export const exportAdminLogs = (params) =>
+  adminApi.get('/admin/logs/export', { params }).then((r) => r.data);
+
+// ── Support Cases ──────────────────────────────────────────────────
+export const getAdminSupportCases = (params) =>
+  adminApi.get('/admin/support', { params }).then((r) => r.data.data);
+
+export const getAdminSupportCase = (id) =>
+  adminApi.get(`/admin/support/${id}`).then((r) => r.data.supportCase);
+
+export const updateAdminSupportCase = (id, payload) =>
+  adminApi.patch(`/admin/support/${id}`, payload).then((r) => r.data.supportCase);
+
+export const replyAdminSupportCase = (id, message) =>
+  adminApi.post(`/admin/support/${id}/messages`, { message }).then((r) => r.data.supportCase);
+
+export const addAdminSupportNote = (id, note) =>
+  adminApi.post(`/admin/support/${id}/notes`, { note }).then((r) => r.data.supportCase);
+
+// ── AI Ops, Platform Health & Search ───────────────────────────────
+export const getAdminAiOps = () =>
+  adminApi.get('/admin/ai-ops').then((r) => r.data.data);
+
+export const retryAdminSessionEvaluation = (sessionId) =>
+  adminApi.post(`/admin/sessions/${sessionId}/retry-evaluation`).then((r) => r.data);
+
+export const getAdminPlatformHealth = () =>
+  adminApi.get('/admin/health').then((r) => r.data.health);
+
+export const getAdminBackgroundJobs = (params) =>
+  adminApi.get('/admin/jobs', { params }).then((r) => r.data.data);
+
+export const searchAdminGlobal = (q) =>
+  adminApi.get('/admin/search', { params: { q } }).then((r) => r.data);
+
+// ── User Operations ────────────────────────────────────────────────
+export const getAdminUserAudit = (id) =>
+  adminApi.get(`/admin/users/${id}/audit`).then((r) => r.data.logs);
+
+export const exportAdminUserData = (id) =>
+  adminApi.get(`/admin/users/${id}/export`).then((r) => r.data);
+
+export const addAdminUserNote = (id, note) =>
+  adminApi.post(`/admin/users/${id}/notes`, { note }).then((r) => r.data.supportNotes);
+
+export const softDeleteAdminUser = (id) =>
+  adminApi.post(`/admin/users/${id}/soft-delete`).then((r) => r.data);
+
+export const restoreAdminUser = (id) =>
+  adminApi.post(`/admin/users/${id}/restore`).then((r) => r.data.user);

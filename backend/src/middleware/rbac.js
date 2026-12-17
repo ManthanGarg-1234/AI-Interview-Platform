@@ -16,7 +16,8 @@ const ROLE_PERMISSIONS = {
     'view:templates', 'create:templates', 'update:templates', 'delete:templates',
     'view:payments', 'view:scraper', 'run:scraper',
     'view:prompts', 'update:prompts',
-    'view:logs', 'view:analytics', 'view:settings', 'update:settings'
+    'view:logs', 'view:analytics', 'view:settings', 'update:settings',
+    'view:support', 'update:support'
   ],
   content_manager: [
     'view:jobs', 'create:jobs', 'update:jobs', 'delete:jobs',
@@ -27,6 +28,7 @@ const ROLE_PERMISSIONS = {
     'view:users', 'update:users',
     'view:payments', 'refund:payments',
     'view:logs',
+    'view:support', 'update:support',
   ],
 };
 

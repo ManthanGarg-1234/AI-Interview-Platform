@@ -18,7 +18,7 @@ const base = ({ category, sheet, topic, title, content, difficulty = 'Medium', p
   estimatedMinutes: minutes,
   tags: [sheet.toLowerCase(), topic.toLowerCase(), ...tags],
   destinations: [],
-  source: 'Original question authored for CareerPrepAI',
+  source: 'Original question authored for HirePulse',
   active: true,
 });
 

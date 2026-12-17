@@ -16,7 +16,7 @@ import { createContext, useContext, useReducer, useCallback, useEffect } from 'r
 
 const readTheme = () => {
   try {
-    const saved = localStorage.getItem('careerprep-theme');
+    const saved = localStorage.getItem('hirepulse-theme') || localStorage.getItem('careerprep-theme');
     if (saved === 'light' || saved === 'dark') return saved;
     return JSON.parse(localStorage.getItem('admin-dark-mode') || 'false') ? 'dark' : 'light';
   }
@@ -69,7 +69,7 @@ export const AppProvider = ({ children }) => {
     document.documentElement.dataset.theme = state.theme;
     document.documentElement.classList.toggle('dark', state.theme === 'dark');
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', state.theme === 'dark' ? '#292321' : '#F7F1E8');
-    try { localStorage.setItem('careerprep-theme', state.theme); } catch { /* storage can be unavailable */ }
+    try { localStorage.setItem('hirepulse-theme', state.theme); } catch { /* storage can be unavailable */ }
   }, [state.theme]);
 
   const toggleSidebar     = useCallback(() => dispatch({ type: APP_ACTIONS.TOGGLE_SIDEBAR }), []);

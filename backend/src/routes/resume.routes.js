@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { protect } = require('../middleware/auth.middleware');
+const { protect, restrictTo } = require('../middleware/auth.middleware');
 const upload = require('../middleware/upload.middleware');
 const {
   uploadResume,
@@ -12,7 +12,7 @@ const {
 } = require('../controllers/resume.controller');
 const { evaluateResumeAts, compareResumes, downloadAnalysisReport } = require('../controllers/resumeAts.controller');
 
-router.use(protect);
+router.use(protect, restrictTo('candidate'));
 
 router.post('/upload', upload.single('resume'), uploadResume);
 if (process.env.NODE_ENV !== 'production') {

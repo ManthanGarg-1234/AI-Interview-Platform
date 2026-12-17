@@ -11,14 +11,14 @@
  *  - AdminOnly   → redirect to /dashboard if not admin
  */
 
-import { lazy, Suspense } from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { lazy, Suspense, useEffect } from 'react';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/hooks';
 import { useAdminAuth } from '@/context';
 
 import ErrorBoundary from '@/components/admin/ErrorBoundary';
 import SuspenseLoader from '@/components/admin/SuspenseLoader';
-
+  
 // ─── Layouts ─────────────────────────────────────────────────────
 // Layouts are route-scoped too: keep auth, student-workspace and admin
 // shell code out of the initial entry chunk until their route is visited.
@@ -46,6 +46,8 @@ const JobMatchExplorerPage = lazy(() => import('@/pages/career/JobMatchExplorerP
 const PlacementReadinessPage = lazy(() => import('@/pages/career/PlacementReadinessPage'));
 const CareerCopilotPage = lazy(() => import('@/pages/career/CareerCopilotPage'));
 const PublicReportPage     = lazy(() => import('@/pages/PublicReportPage'));
+const AccessDeniedPage     = lazy(() => import('@/pages/AccessDeniedPage'));
+const AdminAccessDeniedPage = lazy(() => import('@/pages/admin/AdminAccessDeniedPage'));
 
 // ─── Admin Pages ──────────────────────────────────────────────────
 const AdminLoginPage       = lazy(() => import('@/pages/admin/AdminLoginPage'));
@@ -61,16 +63,22 @@ const AdminAnalyticsPage   = lazy(() => import('@/pages/admin/AdminAnalyticsPage
 const AdminSettingsPage    = lazy(() => import('@/pages/admin/AdminSettingsPage'));
 const AdminPromptsPage     = lazy(() => import('@/pages/admin/AdminPromptsPage'));
 const AdminLogsPage        = lazy(() => import('@/pages/admin/AdminLogsPage'));
+const AdminSupportPage     = lazy(() => import('@/pages/admin/AdminSupportPage'));
+const AdminAiOpsPage       = lazy(() => import('@/pages/admin/AdminAiOpsPage'));
 
 // ─── Route Guards ─────────────────────────────────────────────────
 
 /**
  * ProtectedRoute — Requires authentication.
- * Redirects to /login if user is not authenticated.
+ * Waits for auth initialization and preserves original destination on redirect.
  */
 const ProtectedRoute = ({ children }) => {
-  const { isAuthenticated } = useAuth();
-  return isAuthenticated ? children : <Navigate to="/login" replace />;
+  const { isAuthenticated, isInitialized } = useAuth();
+  const location = useLocation();
+  if (!isInitialized) return <SuspenseLoader />;
+  return isAuthenticated
+    ? children
+    : <Navigate to="/login" state={{ from: `${location.pathname}${location.search}${location.hash}` }} replace />;
 };
 
 /**
@@ -78,20 +86,23 @@ const ProtectedRoute = ({ children }) => {
  * Redirects to /dashboard if already logged in as a user.
  */
 const GuestRoute = ({ children }) => {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isInitialized } = useAuth();
+  if (!isInitialized) return <SuspenseLoader />;
   if (!isAuthenticated) return children;
   return <Navigate to="/dashboard" replace />;
 };
 
 /**
  * AdminRoute — Only for authenticated admins (via AdminAuthContext).
- * Redirects to /admin/login if not authenticated.
- * Redirects to /dashboard if authenticated but not admin.
+ * Redirects to /admin/login if not authenticated, preserving destination.
  */
 const AdminRoute = ({ children }) => {
   const { isAdminAuthenticated, isLoading } = useAdminAuth();
+  const location = useLocation();
   if (isLoading) return <SuspenseLoader />;
-  if (!isAdminAuthenticated) return <Navigate to="/admin/login" replace />;
+  if (!isAdminAuthenticated) {
+    return <Navigate to="/admin/login" state={{ from: `${location.pathname}${location.search}${location.hash}` }} replace />;
+  }
   return children;
 };
 
@@ -99,7 +110,7 @@ const AdminPermissionRoute = ({ permission, children }) => {
   const { hasPermission, isLoading } = useAdminAuth();
   if (isLoading) return <SuspenseLoader />;
   if (!hasPermission(permission)) {
-    return <Navigate to="/admin" replace />;
+    return <AdminAccessDeniedPage requiredPermission={permission} />;
   }
   return children;
 };
@@ -117,6 +128,12 @@ const AdminGuestRoute = ({ children }) => {
 
 // ─── App ──────────────────────────────────────────────────────────
 export default function App() {
+  const { initializeAuth } = useAuth();
+
+  useEffect(() => {
+    initializeAuth?.();
+  }, [initializeAuth]);
+
   return (
     <Suspense fallback={<SuspenseLoader />}>
     <Routes>
@@ -176,6 +193,8 @@ export default function App() {
         <Route path="/admin/settings"     element={<AdminPermissionRoute permission="view:settings"><AdminSettingsPage /></AdminPermissionRoute>} />
         <Route path="/admin/prompts"      element={<AdminPermissionRoute permission="view:prompts"><AdminPromptsPage /></AdminPermissionRoute>} />
         <Route path="/admin/logs"         element={<AdminPermissionRoute permission="view:logs"><AdminLogsPage /></AdminPermissionRoute>} />
+        <Route path="/admin/support"      element={<AdminPermissionRoute permission="view:support"><AdminSupportPage /></AdminPermissionRoute>} />
+        <Route path="/admin/ai-ops"       element={<AdminPermissionRoute permission="view:analytics"><AdminAiOpsPage /></AdminPermissionRoute>} />
       </Route>
 
       {/* ── Protected (dashboard) ────────────────── */}
@@ -211,7 +230,8 @@ export default function App() {
 }
 
 const CandidateRoute = ({ children }) => {
-  const { user } = useAuth();
-  return user?.role === 'candidate' ? children : <Navigate to="/dashboard" replace />;
+  const { user, isInitialized } = useAuth();
+  if (!isInitialized) return <SuspenseLoader />;
+  return user?.role === 'candidate' ? children : <AccessDeniedPage />;
 };
 

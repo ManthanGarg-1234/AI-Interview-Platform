@@ -43,7 +43,7 @@ describe('Socket.IO authentication, authorization, and live_answer controls', ()
   });
 
   test('authenticates valid user and attaches identity from database', async () => {
-    jwt.verify.mockReturnValue({ id: 'user-1', iat: 100 });
+    jwt.verify.mockReturnValue({ id: 'user-1', aud: 'candidate', iat: 100 });
     User.findById.mockReturnValue({
       select: jest.fn().mockResolvedValue({
         _id: 'user-1',

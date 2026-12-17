@@ -94,11 +94,16 @@ api.interceptors.response.use(
       );
 
       const newToken = data.accessToken;
+      const newRefreshToken = data.refreshToken;
 
       // Update stored token — preserve Zustand persist wrapper { state: { ... } }
       const raw = localStorage.getItem('ai-interview-auth');
       const zustandStore = raw ? JSON.parse(raw) : { state: {} };
-      zustandStore.state = { ...zustandStore.state, accessToken: newToken };
+      zustandStore.state = {
+        ...zustandStore.state,
+        accessToken: newToken,
+        ...(newRefreshToken ? { refreshToken: newRefreshToken } : {}),
+      };
       localStorage.setItem('ai-interview-auth', JSON.stringify(zustandStore));
 
 

@@ -2,22 +2,20 @@
  * controllers/adminAuth.controller.js
  */
 
-const jwt = require('jsonwebtoken');
 const User = require('../models/User.model');
 const AppError = require('../utils/AppError');
-const { generateAccessToken, generateRefreshToken } = require('../utils/jwt.utils');
 const { getRolePermissions } = require('../middleware/rbac');
+const { verifyAccessToken, verifyRefreshToken } = require('../utils/jwt.utils');
+const { issueSessionTokens, rotateRefreshToken, revokeRefreshToken } = require('../services/tokenSession.service');
+const { recordAuditEvent } = require('../services/audit.service');
 
 const ADMIN_ROLES = ['admin', 'super_admin', 'support', 'content_manager'];
 
-const sendAdminTokenResponse = (user, statusCode, res) => {
-  const accessToken = generateAccessToken(user._id);
-  const refreshToken = generateRefreshToken(user._id);
-
+const sendAdminTokenResponse = (user, statusCode, res, tokens) => {
   res.status(statusCode).json({
     success: true,
-    accessToken,
-    refreshToken,
+    accessToken: tokens.accessToken,
+    refreshToken: tokens.refreshToken,
     admin: {
       _id: user._id,
       name: user.name,
@@ -39,17 +37,36 @@ exports.adminLogin = async (req, res, next) => {
     return next(new AppError('Email and password are required.', 400));
   }
 
-  const user = await User.findOne({ email: String(email).toLowerCase().trim() }).select('+password');
+  const normalizedEmail = String(email).toLowerCase().trim();
+  const user = await User.findOne({ email: normalizedEmail }).select('+password +refreshTokens');
 
   if (!user || !(await user.comparePassword(password))) {
+    await recordAuditEvent({
+      category: 'auth',
+      action: 'ADMIN_LOGIN_FAILED',
+      status: 'failed',
+      outcome: 'failed',
+      details: `Failed admin login attempt for ${normalizedEmail}`,
+      req,
+    });
     return next(new AppError('Invalid email or password.', 401));
   }
 
   if (!ADMIN_ROLES.includes(user.role)) {
+    await recordAuditEvent({
+      category: 'security',
+      action: 'ADMIN_LOGIN_NON_ADMIN_DENIED',
+      status: 'warning',
+      outcome: 'denied',
+      actorId: user._id,
+      actorRole: user.role,
+      details: `Non-admin account ${normalizedEmail} attempted admin login`,
+      req,
+    });
     return next(new AppError('Access denied. This login is for admins only.', 403));
   }
 
-  if (!user.isActive) {
+  if (user.deletedAt || !user.isActive) {
     return next(new AppError('This admin account has been deactivated. Contact support.', 403));
   }
 
@@ -58,13 +75,81 @@ exports.adminLogin = async (req, res, next) => {
   }
 
   user.lastLogin = new Date();
-  await user.save({ validateBeforeSave: false });
+  const tokens = await issueSessionTokens(user, 'admin');
 
-  sendAdminTokenResponse(user, 200, res);
+  await recordAuditEvent({
+    category: 'auth',
+    action: 'ADMIN_LOGIN_SUCCESS',
+    status: 'success',
+    outcome: 'success',
+    actorId: user._id,
+    actorRole: user.role,
+    targetType: 'User',
+    targetId: user._id,
+    details: `Admin ${user.email} (${user.role}) signed in`,
+    req,
+  });
+
+  sendAdminTokenResponse(user, 200, res, tokens);
 };
 
 // ─── POST /api/admin/auth/logout ─────────────────────────────────
-exports.adminLogout = async (req, res) => {
+// Accepts an admin access token (including expired) or an admin refresh token.
+// Rejects candidate tokens and records ADMIN_LOGOUT + revokes token family.
+exports.adminLogout = async (req, res, next) => {
+  const authHeader = req.headers?.authorization;
+  const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.split(' ')[1] : null;
+  const bodyRefreshToken = req.body?.refreshToken || null;
+
+  if (!bearerToken && !bodyRefreshToken) {
+    return next(new AppError('Admin authentication is required to log out.', 401));
+  }
+
+  let adminId = null;
+
+  if (bearerToken) {
+    try {
+      const decoded = verifyAccessToken(bearerToken, 'admin', { ignoreExpiration: true });
+      adminId = decoded.id;
+    } catch {
+      return next(new AppError('Invalid admin access token.', 401));
+    }
+  }
+
+  if (bodyRefreshToken) {
+    try {
+      const decodedRefresh = verifyRefreshToken(bodyRefreshToken, 'admin');
+      if (adminId && String(decodedRefresh.id) !== String(adminId)) {
+        return next(new AppError('Token mismatch during admin logout.', 401));
+      }
+      adminId = adminId || decodedRefresh.id;
+    } catch {
+      if (!adminId) {
+        return next(new AppError('Invalid or expired admin refresh token.', 401));
+      }
+    }
+  }
+
+  const adminUser = await User.findById(adminId);
+  if (!adminUser || !ADMIN_ROLES.includes(adminUser.role)) {
+    return next(new AppError('Access denied. Admin privileges required.', 403));
+  }
+
+  await revokeRefreshToken(adminUser._id, bodyRefreshToken, 'admin', { revokeFamily: true });
+
+  await recordAuditEvent({
+    category: 'auth',
+    action: 'ADMIN_LOGOUT',
+    status: 'info',
+    outcome: 'success',
+    actorId: adminUser._id,
+    actorRole: adminUser.role,
+    targetType: 'User',
+    targetId: adminUser._id,
+    details: `Admin ${adminUser.email} signed out and session family was revoked`,
+    req,
+  });
+
   res.status(200).json({ success: true, message: 'Admin logged out successfully.' });
 };
 
@@ -72,38 +157,14 @@ exports.adminLogout = async (req, res) => {
 exports.adminRefreshToken = async (req, res, next) => {
   const { refreshToken } = req.body;
 
-  if (!refreshToken) {
-    return next(new AppError('Refresh token is required.', 400));
-  }
-
   try {
-    const decoded = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET);
-    const user = await User.findById(decoded.id).select('+passwordChangedAt');
-
-    if (!user) {
-      return next(new AppError('Admin account no longer exists.', 401));
-    }
-
+    const { user, accessToken, refreshToken: nextRefreshToken } = await rotateRefreshToken(refreshToken, 'admin', req);
     if (!ADMIN_ROLES.includes(user.role)) {
       return next(new AppError('Access denied. Admin privileges required.', 403));
     }
-
-    if (!user.isActive) {
-      return next(new AppError('Account has been deactivated.', 403));
-    }
-
-    if (user.isBanned) {
-      return next(new AppError('Account has been banned.', 403));
-    }
-
-    if (user.changedPasswordAfter(decoded.iat)) {
-      return next(new AppError('Password recently changed. Please log in again.', 401));
-    }
-
-    const newAccessToken = generateAccessToken(user._id);
-    res.status(200).json({ success: true, accessToken: newAccessToken });
-  } catch {
-    return next(new AppError('Invalid or expired refresh token. Please log in again.', 401));
+    res.status(200).json({ success: true, accessToken, refreshToken: nextRefreshToken });
+  } catch (err) {
+    return next(err);
   }
 };
 

@@ -1,7 +1,10 @@
+const crypto = require('crypto');
 const Session = require('../models/Session.model');
 const Interview = require('../models/Interview.model');
 const logger = require('../config/logger');
+const { isDBReady } = require('../config/db');
 const { evaluateAnswer } = require('./ai.service');
+const { enqueueJob } = require('./jobQueue.service');
 
 const queue = [];
 const queuedSessions = new Set();
@@ -175,8 +178,33 @@ const drainQueue = async () => {
   }
 };
 
-const enqueueSessionEvaluation = (sessionId) => {
+const enqueueSessionEvaluation = async (sessionId) => {
   const id = String(sessionId);
+
+  // When MongoDB is connected, persist a durable BackgroundJob with idempotency
+  // keyed to the current set of pending answer IDs so retries get a fresh key
+  // while duplicate calls for the same pending answers are deduplicated.
+  if (isDBReady()) {
+    try {
+      const session = await Session.findById(id).select('answers._id answers.evaluationStatus').lean();
+      const pendingIds = (session?.answers || [])
+        .filter((a) => a.evaluationStatus === 'pending')
+        .map((a) => String(a._id))
+        .sort()
+        .join(',');
+      const sig = crypto.createHash('sha1').update(pendingIds || 'default').digest('hex').slice(0, 12);
+      const idempotencyKey = `session_eval:${id}:${sig}`;
+      return await enqueueJob({
+        type: 'session_evaluation',
+        payload: { sessionId: id },
+        idempotencyKey,
+        maxAttempts: 3,
+      });
+    } catch (err) {
+      logger.warn(`[AI] Failed to enqueue durable session evaluation job for ${id}: ${err.message}`);
+    }
+  }
+
   if (!queuedSessions.has(id)) {
     queuedSessions.add(id);
     queue.push(id);
@@ -186,5 +214,6 @@ const enqueueSessionEvaluation = (sessionId) => {
 
 module.exports = {
   enqueueSessionEvaluation,
+  evaluatePendingAnswers,
   refreshEvaluationSummary,
 };

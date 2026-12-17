@@ -1,6 +1,6 @@
 const express = require("express");
 const router = express.Router();
-const { protect } = require("../middleware/auth.middleware");
+const { protect, restrictTo } = require("../middleware/auth.middleware");
 const {
   createShareLink,
   revokeShareLink,
@@ -11,8 +11,8 @@ const {
 router.get("/public/:token", getPublicReportByToken);
 
 // Authenticated owner endpoints to generate or revoke a share link
-router.post("/sessions/:id/share", protect, createShareLink);
-router.delete("/sessions/:id/share", protect, revokeShareLink);
+router.post("/sessions/:id/share", protect, restrictTo("candidate"), createShareLink);
+router.delete("/sessions/:id/share", protect, restrictTo("candidate"), revokeShareLink);
 
 module.exports = router;
 

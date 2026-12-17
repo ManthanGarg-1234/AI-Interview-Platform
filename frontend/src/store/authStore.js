@@ -10,9 +10,16 @@ export const useAuthStore = create(
       refreshToken: null,
       isAuthenticated: false,
       isLoading: false,
+      isInitialized: false,
 
       // ── Actions ──────────────────────────────────────────
       setAccessToken: (token) => set({ accessToken: token }),
+
+      setTokens: ({ accessToken, refreshToken }) =>
+        set((state) => ({
+          accessToken: accessToken ?? state.accessToken,
+          refreshToken: refreshToken ?? state.refreshToken,
+        })),
 
       completeLogin: ({ user, accessToken, refreshToken }) => set({
         user,
@@ -20,7 +27,43 @@ export const useAuthStore = create(
         refreshToken,
         isAuthenticated: true,
         isLoading: false,
+        isInitialized: true,
       }),
+
+      initializeAuth: async () => {
+        const { accessToken, isInitialized } = get();
+        if (isInitialized) return;
+        if (!accessToken) {
+          set({ isInitialized: true, isAuthenticated: false });
+          return;
+        }
+        try {
+          const { data } = await api.get('/auth/me');
+          if (data?.user) {
+            set({
+              user: data.user,
+              isAuthenticated: true,
+              isInitialized: true,
+            });
+          } else {
+            set({
+              user: null,
+              accessToken: null,
+              refreshToken: null,
+              isAuthenticated: false,
+              isInitialized: true,
+            });
+          }
+        } catch {
+          set({
+            user: null,
+            accessToken: null,
+            refreshToken: null,
+            isAuthenticated: false,
+            isInitialized: true,
+          });
+        }
+      },
 
       login: async ({ email, password }) => {
         set({ isLoading: true });
@@ -32,6 +75,7 @@ export const useAuthStore = create(
             refreshToken: data.refreshToken,
             isAuthenticated: true,
             isLoading: false,
+            isInitialized: true,
           });
           return { success: true };
         } catch (err) {
@@ -50,6 +94,7 @@ export const useAuthStore = create(
             refreshToken: data.refreshToken,
             isAuthenticated: true,
             isLoading: false,
+            isInitialized: true,
           });
           return { success: true };
         } catch (err) {
@@ -58,12 +103,21 @@ export const useAuthStore = create(
         }
       },
 
-      logout: () => {
+      logout: async () => {
+        const { accessToken, refreshToken } = get();
+        if (accessToken) {
+          try {
+            await api.post('/auth/logout', { refreshToken });
+          } catch {
+            // Local logout always proceeds even if the server request fails.
+          }
+        }
         set({
           user: null,
           accessToken: null,
           refreshToken: null,
           isAuthenticated: false,
+          isInitialized: true,
         });
       },
 
@@ -82,3 +136,15 @@ export const useAuthStore = create(
     }
   )
 );
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('auth:logout', () => {
+    useAuthStore.setState({
+      user: null,
+      accessToken: null,
+      refreshToken: null,
+      isAuthenticated: false,
+      isInitialized: true,
+    });
+  });
+}

@@ -1,4 +1,4 @@
-const { PDFParse } = require('pdf-parse');
+const { extractDocumentText, DOCX_MIME } = require('../utils/documentExtractor');
 const crypto = require('crypto');
 const path = require('path');
 const mongoose = require('mongoose');
@@ -47,17 +47,6 @@ const uploadResumeToCloudinary = (file) => new Promise((resolve, reject) => {
   stream.end(file.buffer);
 });
 
-const extractPdfText = async (buffer) => {
-  const parser = new PDFParse({ data: buffer });
-  try {
-    const pdfData = await parser.getText();
-    const text = (pdfData.text || '').replace(/\u0000/g, '').trim();
-    return text ? text.slice(0, 8000) : null;
-  } finally {
-    await parser.destroy();
-  }
-};
-
 // ─── POST /api/resumes/upload ─────────────────────────────────────
 exports.uploadResume = async (req, res, next) => {
   if (!req.file) {
@@ -77,22 +66,22 @@ exports.uploadResume = async (req, res, next) => {
   let parseStatus = 'pending';
   let parseError = null;
 
-  if (mimetype === 'application/pdf') {
+  if (mimetype === 'application/pdf' || mimetype === DOCX_MIME) {
     try {
-      extractedText = await extractPdfText(buffer);
+      extractedText = await extractDocumentText(buffer, mimetype);
       parseStatus = extractedText ? 'parsed' : 'failed';
       if (!extractedText) {
-        parseError = 'No selectable text was found in this PDF.';
+        parseError = 'No selectable text was found in this document.';
       }
     } catch (error) {
       parseStatus = 'failed';
-      const detail = String(error.message || 'Unknown PDF parsing error').slice(0, 180);
-      parseError = `PDF parsing failed: ${detail}`;
-      logger.warn(`[Resume] PDF text extraction failed: ${detail}`);
+      const detail = String(error.message || 'Unknown document parsing error').slice(0, 180);
+      parseError = `Document parsing failed: ${detail}`;
+      logger.warn(`[Resume] Text extraction failed (${mimetype}): ${detail}`);
     }
   } else {
     parseStatus = 'failed';
-    parseError = 'Automatic text extraction currently supports PDF files only.';
+    parseError = 'Automatic text extraction supports PDF and DOCX files. Please upload PDF or DOCX.';
   }
 
   let cloudinaryFile;

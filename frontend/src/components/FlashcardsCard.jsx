@@ -15,7 +15,7 @@ const FLASHCARDS = [
   { id: 'behavioral-3', category: 'Behavioral', question: 'How do you prioritize competing work?', answer: 'Align on impact and urgency, make dependencies visible, communicate tradeoffs early, and revisit priorities as new information arrives.' },
 ];
 
-const STORAGE_KEY = 'careerprep-flashcard-progress';
+const STORAGE_KEY = 'hirepulse-flashcard-progress';
 
 function shuffled(items) {
   const result = [...items];

@@ -17,7 +17,7 @@ export default function Topbar({ onMenuClick, sidebarOpen }) {
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
-  const title = TITLES.find(([pattern]) => pattern.test(pathname))?.[1] || 'CareerPrepAI';
+  const title = TITLES.find(([pattern]) => pattern.test(pathname))?.[1] || 'HirePulse';
 
   useEffect(() => {
     if (!menuOpen) return undefined;
@@ -35,7 +35,7 @@ export default function Topbar({ onMenuClick, sidebarOpen }) {
     <header className="cp-student-topbar z-30 flex h-[72px] shrink-0 items-center justify-between border-b px-4 sm:px-6 lg:px-8">
       <div className="flex min-w-0 items-center gap-3">
         <button type="button" onClick={onMenuClick} className="cp-topbar-menu -ml-1 grid h-10 w-10 shrink-0 place-items-center rounded-xl lg:hidden" aria-label="Open navigation" aria-expanded={Boolean(sidebarOpen)} aria-controls="student-mobile-navigation"><Menu size={20} aria-hidden="true" /></button>
-        <div className="min-w-0"><p className="cp-topbar-context truncate text-[11px] font-semibold uppercase tracking-[.12em]">CareerPrepAI <span className="px-1 opacity-50">/</span></p><h1 className="cp-topbar-title truncate text-base font-semibold sm:text-[17px]">{title}</h1></div>
+        <div className="min-w-0"><p className="cp-topbar-context truncate text-[11px] font-semibold uppercase tracking-[.12em]">HirePulse <span className="px-1 opacity-50">/</span></p><h1 className="cp-topbar-title truncate text-base font-semibold sm:text-[17px]">{title}</h1></div>
       </div>
       <div className="flex items-center gap-2 sm:gap-3">
         <ThemeToggle />

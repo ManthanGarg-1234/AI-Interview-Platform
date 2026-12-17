@@ -1,15 +1,17 @@
 const express = require("express");
 const router = express.Router();
-const { protect } = require("../middleware/auth.middleware");
+const { protect, restrictTo } = require("../middleware/auth.middleware");
 const {
   getPrompt,
   submitResponse,
   getHistory,
 } = require("../controllers/communicationRound.controller");
 
-router.post("/prompt", protect, getPrompt);
-router.post("/submit", protect, submitResponse);
-router.get("/history", protect, getHistory);
+router.use(protect, restrictTo("candidate"));
+
+router.post("/prompt", getPrompt);
+router.post("/submit", submitResponse);
+router.get("/history", getHistory);
 
 module.exports = router;
 

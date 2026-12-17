@@ -183,6 +183,7 @@ app.use('/api/career-intelligence', require('./routes/careerIntelligence.routes'
 app.use('/api/copilot', require('./routes/copilot.routes'));
 app.use('/api/notifications', require('./routes/notification.routes'));
 app.use('/api/assessments', require('./routes/assessment.routes'));
+app.use('/api/support', require('./routes/support.routes'));
 
 // ─── 404 Catch-all ────────────────────────────────────────────────
 app.use('*', (req, res) =>

@@ -1,19 +1,27 @@
 import { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Shield, Mail, Lock, Eye, EyeOff, AlertCircle, Loader2 } from 'lucide-react';
 import { useAdminAuth } from '@/context';
 import ThemeToggle from '@/components/ui/ThemeToggle';
 
 export default function AdminLoginPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { adminLogin, isLoading, error, clearError, isAdminAuthenticated } = useAdminAuth();
 
   const [form, setForm] = useState({ email: '', password: '' });
   const [showPass, setShowPass] = useState(false);
   const [formError, setFormError] = useState('');
 
+  const getSafeAdminTarget = () => {
+    const from = location.state?.from;
+    return typeof from === 'string' && from.startsWith('/admin') && !from.startsWith('/admin/login')
+      ? from
+      : '/admin';
+  };
+
   useEffect(() => {
-    if (isAdminAuthenticated) navigate('/admin', { replace: true });
+    if (isAdminAuthenticated) navigate(getSafeAdminTarget(), { replace: true });
   }, [isAdminAuthenticated, navigate]);
 
   useEffect(() => {
@@ -35,7 +43,7 @@ export default function AdminLoginPage() {
 
     const result = await adminLogin({ email: form.email.trim(), password: form.password });
     if (result.success) {
-      navigate('/admin', { replace: true });
+      navigate(getSafeAdminTarget(), { replace: true });
     } else {
       setFormError(result.message);
     }
@@ -83,7 +91,7 @@ export default function AdminLoginPage() {
                   name="email"
                   value={form.email}
                   onChange={handleChange}
-                  placeholder="admin@careerprep.studio"
+                  placeholder="admin@hirepulse.local"
                   className="form-input pl-10"
                   autoComplete="email"
                   autoFocus

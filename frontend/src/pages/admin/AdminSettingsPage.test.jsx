@@ -15,7 +15,7 @@ vi.mock('@/services/admin.service', () => ({
 
 const settings = {
   general: {
-    appName: 'CareerPrepAI',
+    appName: 'HirePulse',
     logo: '',
     theme: 'dark',
     maintenanceMode: false,

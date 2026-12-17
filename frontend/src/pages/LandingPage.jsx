@@ -80,13 +80,13 @@ export default function LandingPage() {
       {/* Navigation */}
       <header className="sticky top-0 z-40 border-b border-surface-border bg-surface-card/95 backdrop-blur-sm">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          <Link to="/" className="flex min-w-0 items-center gap-3 text-decoration-none" aria-label="CareerPrep Studio home">
+          <Link to="/" className="flex min-w-0 items-center gap-3 text-decoration-none" aria-label="HirePulse home">
             <span className="cp-landing-logo grid h-9 w-9 shrink-0 place-items-center rounded-lg">
               <BrainCircuit size={19} aria-hidden="true" />
             </span>
             <span className="min-w-0">
               <span className="block truncate font-display text-base font-bold tracking-tight text-ink">
-                CareerPrep <span className="text-[var(--cp-primary)]">Studio</span>
+                Hire<span className="text-[var(--cp-primary)]">Pulse</span>
               </span>
               <span className="hidden text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-muted sm:block">
                 Interview Preparation
@@ -131,7 +131,7 @@ export default function LandingPage() {
               className="max-w-2xl"
             >
               <span className="badge badge-brand mb-5 inline-flex items-center gap-1.5">
-                <Sparkles size={13} aria-hidden="true" /> CareerPrep Studio
+                <Sparkles size={13} aria-hidden="true" /> HirePulse
               </span>
               <h1 className="font-display text-4xl font-bold leading-[1.1] tracking-tight text-ink sm:text-5xl lg:text-[3.35rem]">
                 Prepare with clarity.
@@ -236,7 +236,7 @@ export default function LandingPage() {
                 Every stage of interview prep in one coherent system
               </h2>
               <p className="mt-3 text-sm leading-6 text-ink-muted sm:text-base">
-                Instead of scattered notes and generic prompts, CareerPrep Studio connects your resume, mock sessions, coding sheets, and revision queue.
+                Instead of scattered notes and generic prompts, HirePulse connects your resume, mock sessions, coding sheets, and revision queue.
               </p>
             </div>
 
@@ -302,10 +302,10 @@ export default function LandingPage() {
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 sm:flex-row">
           <Link to="/" className="flex items-center gap-2 font-display text-sm font-bold text-ink">
             <BrainCircuit size={18} className="text-[var(--cp-primary)]" aria-hidden="true" />
-            CareerPrep Studio
+            HirePulse
           </Link>
           <p className="text-xs text-ink-muted">
-            © {new Date().getFullYear()} CareerPrep Studio. Structured interview preparation.
+            © {new Date().getFullYear()} HirePulse. Structured interview preparation.
           </p>
         </div>
       </footer>

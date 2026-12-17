@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { protect } = require('../middleware/auth.middleware');
+const { protect, restrictTo } = require('../middleware/auth.middleware');
 const {
   startSession,
   submitAnswer,
@@ -17,7 +17,7 @@ const {
   getInterviewInsights,
 } = require('../controllers/session.controller');
 
-router.use(protect);
+router.use(protect, restrictTo('candidate'));
 
 router.get('/', getMySessions);
 router.get('/insights', getInterviewInsights);

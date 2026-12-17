@@ -1,10 +1,11 @@
 const crypto = require('crypto');
 const axios = require('axios');
-const jwt = require('jsonwebtoken');
 const User = require('../models/User.model');
 const AppError = require('../utils/AppError');
 const logger = require('../config/logger');
-const { generateAccessToken, generateRefreshToken, sendTokenResponse } = require('../utils/jwt.utils');
+const { sendTokenResponse } = require('../utils/jwt.utils');
+const { issueSessionTokens, rotateRefreshToken, revokeRefreshToken } = require('../services/tokenSession.service');
+const { recordAuditEvent } = require('../services/audit.service');
 
 const getGoogleRedirectUri = () => process.env.GOOGLE_REDIRECT_URI || 'http://localhost:5000/api/auth/google/callback';
 
@@ -84,17 +85,14 @@ exports.googleCallback = async (req, res) => {
       });
     }
 
-    if (!user.isActive || user.isBanned) {
+    if (user.deletedAt || !user.isActive || user.isBanned) {
       return res.redirect(`${clientUrl}/register?googleError=inactive`);
     }
 
     user.lastLogin = new Date();
-    await user.save({ validateBeforeSave: false });
-
-    const accessToken = generateAccessToken(user._id);
-    const refreshToken = generateRefreshToken(user._id);
+    const tokens = await issueSessionTokens(user, 'candidate');
     return res.redirect(
-      `${clientUrl}/auth/callback#accessToken=${encodeURIComponent(accessToken)}&refreshToken=${encodeURIComponent(refreshToken)}`,
+      `${clientUrl}/auth/callback#accessToken=${encodeURIComponent(tokens.accessToken)}&refreshToken=${encodeURIComponent(tokens.refreshToken)}`,
     );
   } catch (error) {
     logger.warn(`Google OAuth callback failed: ${error.message}`);
@@ -114,16 +112,29 @@ exports.register = async (req, res, next) => {
   // Public registration always creates a candidate account.
   // Admin accounts must be provisioned via seed scripts or an existing super_admin.
   const user = await User.create({ name, email, password, role: 'candidate' });
-  sendTokenResponse(user, 201, res);
+  const tokens = await issueSessionTokens(user, 'candidate');
+  sendTokenResponse(user, 201, res, tokens);
 };
 
 // ─── POST /api/auth/login ─────────────────────────────────────────
 exports.login = async (req, res, next) => {
   const { email, password } = req.body;
 
-  const user = await User.findOne({ email }).select('+password');
+  const user = await User.findOne({ email }).select('+password +refreshTokens');
   if (!user || !(await user.comparePassword(password))) {
+    await recordAuditEvent({
+      category: 'auth',
+      action: 'CANDIDATE_LOGIN_FAILED',
+      status: 'failed',
+      outcome: 'failed',
+      details: `Failed login attempt for ${email}`,
+      req,
+    });
     return next(new AppError('Invalid email or password.', 401));
+  }
+
+  if (user.deletedAt) {
+    return next(new AppError('This account has been deleted.', 403));
   }
 
   if (!user.isActive) {
@@ -135,34 +146,20 @@ exports.login = async (req, res, next) => {
   }
 
   user.lastLogin = new Date();
-  await user.save({ validateBeforeSave: false });
+  const tokens = await issueSessionTokens(user, 'candidate');
 
-  sendTokenResponse(user, 200, res);
+  sendTokenResponse(user, 200, res, tokens);
 };
 
 // ─── POST /api/auth/refresh ────────────────────────────────────────
 exports.refreshToken = async (req, res, next) => {
   const { refreshToken } = req.body;
 
-  if (!refreshToken) {
-    return next(new AppError('Refresh token is required.', 400));
-  }
-
   try {
-    const decoded = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET);
-    const user = await User.findById(decoded.id).select('+passwordChangedAt');
-    if (!user) return next(new AppError('User no longer exists.', 401));
-    if (!user.isActive || user.isBanned) {
-      return next(new AppError('Your account cannot be refreshed.', 403));
-    }
-    if (user.changedPasswordAfter(decoded.iat)) {
-      return next(new AppError('Password recently changed. Please log in again.', 401));
-    }
-
-    const accessToken = generateAccessToken(user._id);
-    res.status(200).json({ success: true, accessToken });
-  } catch {
-    return next(new AppError('Invalid or expired refresh token.', 401));
+    const { accessToken, refreshToken: nextRefreshToken } = await rotateRefreshToken(refreshToken, 'candidate', req);
+    res.status(200).json({ success: true, accessToken, refreshToken: nextRefreshToken });
+  } catch (err) {
+    return next(err);
   }
 };
 
@@ -174,5 +171,6 @@ exports.getMe = async (req, res) => {
 
 // ─── POST /api/auth/logout ────────────────────────────────────────
 exports.logout = async (req, res) => {
+  await revokeRefreshToken(req.user?._id, req.body?.refreshToken, 'candidate', { revokeFamily: true });
   res.status(200).json({ success: true, message: 'Logged out successfully.' });
 };

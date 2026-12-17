@@ -39,7 +39,7 @@ async function seed() {
     for (const question of knownQuestions) {
       const issue = validate(question);
       if (issue) { console.warn(`Failed ${question.slug}: ${issue}.`); failed += 1; continue; }
-      const payload = { ...question, active: true, source: question.source || question.destinations?.[0]?.platform || 'Original question authored for CareerPrepAI' };
+      const payload = { ...question, active: true, source: question.source || question.destinations?.[0]?.platform || 'Original question authored for HirePulse' };
       const existing = existingBySlug.get(question.slug);
       const existingPayload = existing && Object.fromEntries(Object.keys(payload).map((key) => [key, existing[key]]));
       if (existing && stable(existingPayload) === stable(payload)) { skipped += 1; continue; }

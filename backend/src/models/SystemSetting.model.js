@@ -10,11 +10,11 @@ const mongoose = require('mongoose');
 const systemSettingSchema = new mongoose.Schema(
   {
     general: {
-      appName: { type: String, default: 'AI Interviewer' },
+      appName: { type: String, default: 'HirePulse' },
       logo: { type: String, default: '' },
       theme: { type: String, enum: ['dark', 'light', 'custom'], default: 'dark' },
       maintenanceMode: { type: Boolean, default: false },
-      supportEmail: { type: String, default: 'support@interview.ai' },
+      supportEmail: { type: String, default: 'support@hirepulse.local' },
       supportPhone: { type: String, default: '+1 (555) 019-2834' },
       socialLinks: {
         github: { type: String, default: '' },

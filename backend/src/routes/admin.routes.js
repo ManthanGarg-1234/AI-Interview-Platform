@@ -31,6 +31,11 @@ const {
   getUserById,
   updateUser,
   deleteUser,
+  addUserSupportNote,
+  getUserAuditHistory,
+  exportUserData,
+  softDeleteUser,
+  restoreUser,
   bulkUserAction,
   getAllInterviews,
   deleteInterview,
@@ -74,6 +79,7 @@ const {
 const {
   getSettings,
   saveSettings,
+  testSettingsConnection,
 } = require('../controllers/adminSettings.controller');
 
 const {
@@ -83,6 +89,23 @@ const {
 const {
   getAllLogs,
 } = require('../controllers/adminLog.controller');
+
+const {
+  adminListSupportCases,
+  adminGetSupportCase,
+  adminUpdateSupportCase,
+  adminReplySupportCase,
+  adminAddSupportNote,
+} = require('../controllers/support.controller');
+
+const {
+  getAiOperations,
+  adminRetrySessionEvaluation,
+  getPlatformHealth,
+  globalAdminSearch,
+  exportAuditLogs,
+  getBackgroundJobs,
+} = require('../controllers/adminOps.controller');
 
 // ── Admin Auth (public) ───────────────────────────────────────────
 router.post('/auth/login', adminAuthLimiter, adminLogin);
@@ -100,6 +123,11 @@ router.get('/stats', requirePermission('view:analytics'), getStats);
 router.get('/users', requirePermission('view:users'), getAllUsers);
 router.post('/users/bulk', requirePermission('update:users'), bulkUserAction);
 router.get('/users/:id', requirePermission('view:users'), getUserById);
+router.get('/users/:id/audit', requirePermission('view:users'), getUserAuditHistory);
+router.get('/users/:id/export', requirePermission('view:users'), exportUserData);
+router.post('/users/:id/notes', requirePermission('update:users'), addUserSupportNote);
+router.post('/users/:id/soft-delete', requirePermission('update:users'), softDeleteUser);
+router.post('/users/:id/restore', requirePermission('update:users'), restoreUser);
 router.patch('/users/:id', requirePermission('update:users'), updateUser);
 router.delete('/users/:id', requireSuperAdmin, deleteUser);
 
@@ -145,11 +173,27 @@ router.get('/payments/webhooks', requirePermission('view:payments'), getWebhookL
 // ── Settings Control ──────────────────────────────────────────────
 router.get('/settings', requirePermission('view:settings'), getSettings);
 router.patch('/settings', requirePermission('update:settings'), saveSettings);
+router.post('/settings/test-connection', requirePermission('view:settings'), testSettingsConnection);
 
 // ── Analytics Control ─────────────────────────────────────────────
 router.get('/analytics/stats', requirePermission('view:analytics'), getAnalytics);
 
 // ── Audit Log Control ─────────────────────────────────────────────
 router.get('/logs', requirePermission('view:logs'), getAllLogs);
+router.get('/logs/export', requirePermission('view:logs'), exportAuditLogs);
+
+// ── Support Case Management ───────────────────────────────────────
+router.get('/support', requirePermission('view:support'), adminListSupportCases);
+router.get('/support/:id', requirePermission('view:support'), adminGetSupportCase);
+router.patch('/support/:id', requirePermission('update:support'), adminUpdateSupportCase);
+router.post('/support/:id/messages', requirePermission('update:support'), adminReplySupportCase);
+router.post('/support/:id/notes', requirePermission('update:support'), adminAddSupportNote);
+
+// ── AI Operations, Platform Health & Global Search ────────────────
+router.get('/ai-ops', requirePermission('view:analytics'), getAiOperations);
+router.post('/sessions/:id/retry-evaluation', requirePermission('update:prompts'), adminRetrySessionEvaluation);
+router.get('/health', requirePermission('view:analytics'), getPlatformHealth);
+router.get('/jobs', requirePermission('view:analytics'), getBackgroundJobs);
+router.get('/search', globalAdminSearch);
 
 module.exports = router;
