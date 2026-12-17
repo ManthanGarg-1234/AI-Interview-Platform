@@ -13,6 +13,8 @@ const {
   removeAvatar,
   analyzeProfile,
   updateLanguagePreferences,
+  getNotificationPreferences,
+  updateNotificationPreferences,
   getPreparationPlan,
   updatePreparationPlan,
 } = require('../controllers/user.controller');
@@ -33,6 +35,8 @@ router.post('/profile/analyze', analysisLimit, analyzeProfile);
 router.put('/change-password', changePassword);
 router.get('/dashboard', getDashboard);
 router.patch('/preferences/language', updateLanguagePreferences);
+router.get('/preferences/notifications', getNotificationPreferences);
+router.patch('/preferences/notifications', updateNotificationPreferences);
 router.get('/preparation-plan', getPreparationPlan);
 router.patch('/preparation-plan/:planId', updatePreparationPlan);
 

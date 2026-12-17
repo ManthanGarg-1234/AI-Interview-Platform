@@ -1,9 +1,15 @@
 const mongoose = require('mongoose');
 const JobApplication = require('../models/JobApplication.model');
 const Notification = require('../models/Notification.model');
+const User = require('../models/User.model');
 const AppError = require('../utils/AppError');
 
 async function syncApplicationNotifications(userId) {
+  const user = await User.findById(userId).select('notificationPreferences').lean();
+  if (user?.notificationPreferences?.applicationReminders === false) {
+    return;
+  }
+
   const now = new Date();
   const horizon = new Date(now.getTime() + 48 * 60 * 60 * 1000);
 
@@ -21,6 +27,10 @@ async function syncApplicationNotifications(userId) {
       candidates.push({
         userId,
         type: 'follow_up_reminder',
+        category: 'application',
+        channel: 'in_app',
+        deliveryStatus: 'sent',
+        deliveredAt: now,
         dedupeKey: `followup:${app._id}:${dateStr}`,
         title: `Follow up with ${app.companyName}`,
         message: `Reminder to follow up on your ${app.jobTitle} application.`,
@@ -33,6 +43,10 @@ async function syncApplicationNotifications(userId) {
       candidates.push({
         userId,
         type: 'deadline_alert',
+        category: 'application',
+        channel: 'in_app',
+        deliveryStatus: 'sent',
+        deliveredAt: now,
         dedupeKey: `deadline:${app._id}:${dateStr}`,
         title: `Application deadline: ${app.companyName}`,
         message: `${app.jobTitle} deadline is approaching (${dateStr}).`,
@@ -48,6 +62,10 @@ async function syncApplicationNotifications(userId) {
         candidates.push({
           userId,
           type: 'upcoming_interview',
+          category: 'interview',
+          channel: 'in_app',
+          deliveryStatus: 'sent',
+          deliveredAt: now,
           dedupeKey: `round:${app._id}:${round._id || round.roundName}:${dateStr}`,
           title: `Upcoming ${round.roundName} at ${app.companyName}`,
           message: `${app.jobTitle} interview scheduled for ${sched.toLocaleString()}.`,
@@ -74,12 +92,34 @@ async function syncApplicationNotifications(userId) {
 
 exports.getNotifications = async (req, res) => {
   await syncApplicationNotifications(req.user._id);
-  const notifications = await Notification.find({ userId: req.user._id })
-    .sort({ createdAt: -1 })
-    .limit(20)
-    .lean();
-  const unreadCount = notifications.filter((n) => !n.readAt).length;
-  res.status(200).json({ success: true, notifications, unreadCount });
+  const page = Math.max(1, parseInt(req.query?.page, 10) || 1);
+  const limit = Math.min(50, Math.max(1, parseInt(req.query?.limit, 10) || 20));
+  const skip = (page - 1) * limit;
+
+  const query = Notification.find({ userId: req.user._id }).sort({ createdAt: -1 });
+  const pagedQuery = typeof query.skip === 'function' ? query.skip(skip).limit(limit) : query.limit(limit);
+
+  const [notifications, total, unreadCount] = await Promise.all([
+    pagedQuery.lean(),
+    typeof Notification.countDocuments === 'function'
+      ? Notification.countDocuments({ userId: req.user._id })
+      : Promise.resolve(null),
+    typeof Notification.countDocuments === 'function'
+      ? Notification.countDocuments({ userId: req.user._id, readAt: null })
+      : Promise.resolve(null),
+  ]);
+
+  const resolvedTotal = total ?? notifications.length;
+  const resolvedUnread = unreadCount ?? notifications.filter((n) => !n.readAt).length;
+
+  res.status(200).json({
+    success: true,
+    notifications,
+    unreadCount: resolvedUnread,
+    total: resolvedTotal,
+    page,
+    pages: Math.max(1, Math.ceil(resolvedTotal / limit)),
+  });
 };
 
 exports.markNotificationRead = async (req, res, next) => {
@@ -92,7 +132,22 @@ exports.markNotificationRead = async (req, res, next) => {
     { new: true }
   );
   if (!notification) return next(new AppError('Notification not found.', 404));
-  res.status(200).json({ success: true, notification });
+  const unreadCount = typeof Notification.countDocuments === 'function'
+    ? await Notification.countDocuments({ userId: req.user._id, readAt: null })
+    : undefined;
+  res.status(200).json({ success: true, notification, unreadCount });
+};
+
+exports.markAllNotificationsRead = async (req, res) => {
+  const result = await Notification.updateMany(
+    { userId: req.user._id, readAt: null },
+    { $set: { readAt: new Date() } }
+  );
+  res.status(200).json({
+    success: true,
+    modifiedCount: result?.modifiedCount ?? 0,
+    unreadCount: 0,
+  });
 };
 
 module.exports.syncApplicationNotifications = syncApplicationNotifications;

@@ -8,6 +8,7 @@ const { runChatCompletion, isGroqConfigured, DEFAULT_MODEL } = require('../servi
 const PracticeProgress = require('../models/PracticeProgress.model');
 const PreparationPlan = require('../models/PreparationPlan.model');
 const JobApplication = require('../models/JobApplication.model');
+const { enqueueNotification } = require('../services/notification.service');
 const GROQ_MODEL = process.env.GROQ_MODEL || DEFAULT_MODEL;
 
 const LINK_HOSTS = {
@@ -119,7 +120,69 @@ exports.changePassword = async (req, res, next) => {
   user.passwordChangedAt = new Date();
   await user.save();
 
+  await enqueueNotification({
+    userId: user._id,
+    type: 'security_alert',
+    category: 'account',
+    title: 'Password updated',
+    message: 'Your HirePulse account password was changed. If this was not you, contact support immediately.',
+    link: '/profile',
+    dedupeKey: `password-changed:${user.passwordChangedAt.toISOString().slice(0, 16)}`,
+    sendEmailNotification: true,
+  });
+
   res.status(200).json({ success: true, message: 'Password updated successfully.' });
+};
+
+const NOTIFICATION_PREF_KEYS = [
+  'emailEnabled',
+  'interviewReminders',
+  'applicationReminders',
+  'learningReminders',
+  'resumeUpdates',
+  'securityAlerts',
+];
+
+// ─── GET /api/users/preferences/notifications ──────────────────────
+exports.getNotificationPreferences = async (req, res, next) => {
+  const user = await User.findById(req.user._id).select('notificationPreferences').lean();
+  if (!user) return next(new AppError('User not found.', 404));
+  res.status(200).json({
+    success: true,
+    notificationPreferences: {
+      emailEnabled: true,
+      interviewReminders: true,
+      applicationReminders: true,
+      learningReminders: true,
+      resumeUpdates: true,
+      securityAlerts: true,
+      ...(user.notificationPreferences || {}),
+    },
+  });
+};
+
+// ─── PATCH /api/users/preferences/notifications ────────────────────
+exports.updateNotificationPreferences = async (req, res, next) => {
+  const user = await User.findById(req.user._id);
+  if (!user) return next(new AppError('User not found.', 404));
+
+  const current = user.notificationPreferences || {};
+  for (const key of NOTIFICATION_PREF_KEYS) {
+    if (req.body?.[key] !== undefined) {
+      if (typeof req.body[key] !== 'boolean') {
+        return next(new AppError(`${key} must be a boolean.`, 400));
+      }
+      current[key] = req.body[key];
+    }
+  }
+
+  user.notificationPreferences = current;
+  await user.save({ validateBeforeSave: false });
+
+  res.status(200).json({
+    success: true,
+    notificationPreferences: user.notificationPreferences,
+  });
 };
 
 // ─── GET /api/users/dashboard ─────────────────────────────────────

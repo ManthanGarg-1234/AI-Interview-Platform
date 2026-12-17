@@ -6,7 +6,9 @@ const SupportCase = require('../models/SupportCase.model');
 const Transaction = require('../models/Transaction.model');
 const AuditLog = require('../models/AuditLog.model');
 const BackgroundJob = require('../models/BackgroundJob.model');
+const Notification = require('../models/Notification.model');
 const AppError = require('../utils/AppError');
+const { isEmailConfigured } = require('../services/email.service');
 const { isDBReady } = require('../config/db');
 const { isReady: isRedisReady, isRedisEnabled } = require('../config/redis');
 const { getAiMetrics } = require('../services/aiClient');
@@ -235,6 +237,37 @@ exports.getBackgroundJobs = async (req, res) => {
       },
       deadLetterCount,
       failedCount,
+    },
+  });
+};
+
+// ─── GET /api/admin/notifications/health ──────────────────────────
+exports.getNotificationHealth = async (req, res) => {
+  const [sentCount, partialCount, failedCount, skippedCount, pendingCount, recentDeliveries] = await Promise.all([
+    Notification.countDocuments({ deliveryStatus: 'sent' }),
+    Notification.countDocuments({ deliveryStatus: 'partial' }),
+    Notification.countDocuments({ deliveryStatus: 'failed' }),
+    Notification.countDocuments({ deliveryStatus: 'skipped' }),
+    Notification.countDocuments({ deliveryStatus: 'pending' }),
+    Notification.find({})
+      .select('_id type category channel deliveryStatus emailStatus attempts lastError deliveredAt createdAt')
+      .sort('-createdAt')
+      .limit(20)
+      .lean(),
+  ]);
+
+  res.status(200).json({
+    success: true,
+    data: {
+      emailConfigured: isEmailConfigured(),
+      counts: {
+        sent: sentCount,
+        partial: partialCount,
+        failed: failedCount,
+        skipped: skippedCount,
+        pending: pendingCount,
+      },
+      recentDeliveries,
     },
   });
 };

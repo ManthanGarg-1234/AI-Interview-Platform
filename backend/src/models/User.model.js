@@ -154,6 +154,8 @@ const userSchema = new mongoose.Schema(
       interviewReminders: { type: Boolean, default: true },
       applicationReminders: { type: Boolean, default: true },
       learningReminders: { type: Boolean, default: true },
+      resumeUpdates: { type: Boolean, default: true },
+      securityAlerts: { type: Boolean, default: true },
     },
     refreshToken: {
       type: String,

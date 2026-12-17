@@ -105,6 +105,7 @@ const {
   globalAdminSearch,
   exportAuditLogs,
   getBackgroundJobs,
+  getNotificationHealth,
 } = require('../controllers/adminOps.controller');
 
 // ── Admin Auth (public) ───────────────────────────────────────────
@@ -194,6 +195,7 @@ router.get('/ai-ops', requirePermission('view:analytics'), getAiOperations);
 router.post('/sessions/:id/retry-evaluation', requirePermission('update:prompts'), adminRetrySessionEvaluation);
 router.get('/health', requirePermission('view:analytics'), getPlatformHealth);
 router.get('/jobs', requirePermission('view:analytics'), getBackgroundJobs);
+router.get('/notifications/health', requirePermission('view:analytics'), getNotificationHealth);
 router.get('/search', globalAdminSearch);
 
 module.exports = router;
