@@ -2,6 +2,7 @@ const Interview = require('../models/Interview.model');
 const Resume = require('../models/Resume.model');
 const AppError = require('../utils/AppError');
 const { generateInterviewQuestions } = require('../services/ai.service');
+const { enqueueNotification } = require('../services/notification.service');
 
 // ─── POST /api/interviews ─────────────────────────────────────────
 exports.createInterview = async (req, res, next) => {
@@ -60,6 +61,16 @@ exports.createInterview = async (req, res, next) => {
     status: 'draft',
     generationStatus: 'pending',
   });
+
+  enqueueNotification({
+    userId: req.user._id,
+    type: 'interview_created',
+    category: 'interview',
+    title: `Interview created: ${interview.jobTitle}`,
+    message: `Your mock interview${interview.company ? ` for ${interview.company}` : ''} is ready to generate and start.`,
+    link: '/interviews',
+    dedupeKey: `interview-created:${interview._id}`,
+  }).catch(() => {});
 
   res.status(201).json({ success: true, interview });
 };

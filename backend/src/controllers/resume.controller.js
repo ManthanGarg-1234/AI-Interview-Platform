@@ -10,6 +10,7 @@ const logger = require('../config/logger');
 const { parseResumeAndJD } = require('../services/ai.service');
 const { chunkResumeAndJD, estimateTokens } = require('../services/chunking.service');
 const { normalizeText } = require('../utils/normalizer');
+const { enqueueNotification } = require('../services/notification.service');
 
 const hasValidDocumentMagicBytes = (buffer, mimetype) => {
   if (!Buffer.isBuffer(buffer) || buffer.length < 4) return false;
@@ -148,6 +149,18 @@ exports.uploadResume = async (req, res, next) => {
       resume.isDefault = true;
       await resume.save();
     }
+
+    if (resume.parseStatus === 'parsed') {
+      enqueueNotification({
+        userId: req.user._id,
+        type: 'resume_parsed',
+        category: 'resume',
+        title: `Resume parsed: ${resume.originalName}`,
+        message: 'Your resume text was extracted and is ready for ATS matching and tailored interviews.',
+        link: '/resumes',
+        dedupeKey: `resume-parsed:${resume._id}`,
+      }).catch(() => {});
+    }
   } catch (dbErr) {
     // Cleanup orphaned uploaded file if persistence fails
     await cloudinary.uploader.destroy(cloudinaryFile.public_id, { resource_type: 'raw' }).catch(() => {});
@@ -217,6 +230,16 @@ exports.parseResume = async (req, res, next) => {
     resume.parsedData = parsedData;
     resume.isParsed = true;
     await resume.save();
+
+    enqueueNotification({
+      userId: req.user._id,
+      type: 'resume_parsed',
+      category: 'resume',
+      title: `Resume analysis complete: ${resume.originalName}`,
+      message: 'Structured skills and experience were extracted from your resume.',
+      link: '/resumes',
+      dedupeKey: `resume-ai-parsed:${resume._id}`,
+    }).catch(() => {});
 
     res.status(200).json({ success: true, parsedData });
   } catch (err) {

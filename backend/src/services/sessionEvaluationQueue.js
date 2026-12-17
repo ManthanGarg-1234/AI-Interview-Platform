@@ -5,6 +5,7 @@ const logger = require('../config/logger');
 const { isDBReady } = require('../config/db');
 const { evaluateAnswer } = require('./ai.service');
 const { enqueueJob } = require('./jobQueue.service');
+const { enqueueNotification } = require('./notification.service');
 
 const queue = [];
 const queuedSessions = new Set();
@@ -154,6 +155,21 @@ const evaluatePendingAnswers = async (sessionId) => {
 
     refreshEvaluationSummary(session);
     await session.save();
+  }
+
+  if (session.userId && (session.evaluationStatus === 'complete' || session.evaluationStatus === 'partial')) {
+    enqueueNotification({
+      userId: session.userId,
+      type: 'evaluation_completed',
+      category: 'interview',
+      title: `Interview evaluation ${session.evaluationStatus === 'complete' ? 'ready' : 'partially ready'}`,
+      message: session.overallScore != null
+        ? `Your ${interview.jobTitle || 'mock'} interview scored ${session.overallScore}/100.`
+        : `Your ${interview.jobTitle || 'mock'} interview evaluation has completed.`,
+      link: `/sessions/${session._id}/results`,
+      dedupeKey: `eval-done:${session._id}:${session.evaluationStatus}`,
+      sendEmailNotification: true,
+    }).catch(() => {});
   }
 };
 

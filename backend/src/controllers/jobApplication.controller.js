@@ -3,6 +3,7 @@ const JobApplication = require('../models/JobApplication.model');
 const Resume = require('../models/Resume.model');
 const Session = require('../models/Session.model');
 const AppError = require('../utils/AppError');
+const { enqueueNotification } = require('../services/notification.service');
 
 const STATUSES = ['saved', 'applied', 'assessment', 'interview', 'offer', 'rejected', 'withdrawn'];
 const SORTS = {
@@ -195,6 +196,20 @@ exports.updateApplication = async (req, res, next) => {
     ];
   }
   await application.save();
+
+  if (payload.status && payload.status !== previousStatus) {
+    enqueueNotification({
+      userId: req.user._id,
+      type: 'application_updated',
+      category: 'application',
+      title: `Application updated: ${application.companyName}`,
+      message: `${application.jobTitle} moved from ${previousStatus} to ${payload.status}.`,
+      link: '/applications',
+      dedupeKey: `app-status:${application._id}:${payload.status}:${new Date().toISOString().slice(0, 13)}`,
+      sendEmailNotification: ['interview', 'offer'].includes(payload.status),
+    }).catch(() => {});
+  }
+
   res.json({ success: true, application });
 };
 
