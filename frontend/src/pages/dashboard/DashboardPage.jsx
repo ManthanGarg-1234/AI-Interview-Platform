@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { motion, useReducedMotion } from 'framer-motion';
+import { motion } from 'framer-motion';
 import {
   Trophy, ClipboardList, TrendingUp, Star, Plus, ChevronRight,
   Clock, Building2, Code2, CheckCircle2, CalendarPlus, ArrowRight, Globe,
@@ -8,6 +8,7 @@ import {
 import toast from 'react-hot-toast';
 import { userAPI, sessionAPI } from '@/services/api';
 import { useAuthStore } from '@/store/authStore';
+import { useCountUp } from '@/hooks';
 import { ErrorState, MetricCard, PageHeader, SkeletonBlock } from '@/components/ui';
 import GamificationCard from '@/components/GamificationCard';
 import ReviewQueueCard from '@/components/ReviewQueueCard';
@@ -17,32 +18,7 @@ import FlashcardsCard from '@/components/FlashcardsCard';
 import { RadialBarChart, RadialBar, ResponsiveContainer } from 'recharts';
 
 function AnimatedCounter({ value, suffix = '' }) {
-  const reducedMotion = useReducedMotion();
-  const [displayValue, setDisplayValue] = useState(0);
-  const target = Number(value) || 0;
-
-  useEffect(() => {
-    if (reducedMotion) {
-      setDisplayValue(target);
-      return undefined;
-    }
-
-    const start = displayValue;
-    const distance = target - start;
-    if (!distance) return undefined;
-    const startedAt = performance.now();
-    const duration = 500;
-    let frame;
-    const tick = (now) => {
-      const progress = Math.min((now - startedAt) / duration, 1);
-      const eased = 1 - ((1 - progress) ** 3);
-      setDisplayValue(Math.round(start + distance * eased));
-      if (progress < 1) frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [target, reducedMotion]);
-
+  const displayValue = useCountUp(value, 500);
   return <>{displayValue}{suffix}</>;
 }
 

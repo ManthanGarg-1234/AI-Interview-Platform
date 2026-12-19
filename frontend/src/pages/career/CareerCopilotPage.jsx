@@ -57,7 +57,7 @@ export default function CareerCopilotPage() {
       setActiveConv(data.conversation);
       loadSidebar();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Copilot request failed.');
+      toast.error(err.response?.data?.message || 'Ask Pulse request failed.');
     } finally {
       setSending(false);
     }
@@ -85,7 +85,7 @@ export default function CareerCopilotPage() {
     <div className="space-y-5 animate-fade-in">
       <PageHeader
         eyebrow="Career Intelligence"
-        title="AI Career Copilot"
+        title="Ask Pulse"
         description="Grounded in your persisted interview evaluations, resume ATS results, DSA progress, and placement readiness."
       />
 
@@ -139,7 +139,7 @@ export default function CareerCopilotPage() {
               <div className="py-8 space-y-4">
                 <div className="text-center space-y-1">
                   <Sparkles className="w-8 h-8 text-brand-400 mx-auto" />
-                  <h2 className="text-base font-semibold text-white">Ask your Career Copilot</h2>
+                  <h2 className="text-base font-semibold text-white">Ask Pulse about your career</h2>
                   <p className="text-xs text-slate-400">Try one of these evidence-grounded prompts:</p>
                 </div>
                 <div className="grid sm:grid-cols-2 gap-2.5">

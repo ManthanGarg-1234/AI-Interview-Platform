@@ -10,21 +10,9 @@ export default function AuthCallbackPage() {
 
   useEffect(() => {
     const completeGoogleLogin = async () => {
-      const params = new URLSearchParams(window.location.hash.slice(1));
-      const accessToken = params.get('accessToken');
-      const refreshToken = params.get('refreshToken');
-
-      if (!accessToken || !refreshToken) {
-        toast.error('Google sign-in was not completed.');
-        navigate('/register', { replace: true });
-        return;
-      }
-
       try {
-        const { data } = await api.get('/auth/me', {
-          headers: { Authorization: `Bearer ${accessToken}` },
-        });
-        completeLogin({ user: data.user, accessToken, refreshToken });
+        const { data } = await api.get('/auth/me');
+        completeLogin({ user: data.user });
         navigate('/dashboard', { replace: true });
       } catch {
         toast.error('Unable to complete Google sign-in.');

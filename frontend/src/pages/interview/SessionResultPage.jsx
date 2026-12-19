@@ -9,6 +9,7 @@ import {
 import { sessionAPI } from '@/services/api';
 import toast from 'react-hot-toast';
 import { useAppContext } from '@/context';
+import { useCountUp } from '@/hooks';
 import ShareReportCard from '@/components/ShareReportCard';
 import {
   RadarChart, Radar, PolarGrid, PolarAngleAxis,
@@ -29,6 +30,7 @@ export default function SessionResultPage() {
   const [saving, setSaving] = useState(null);
   const [retryingAll, setRetryingAll] = useState(false);
   const [pollingError, setPollingError] = useState('');
+  const animatedScore = useCountUp(session?.overallScore, 700);
 
   const reload = () => sessionAPI.getById(id).then(({ data }) => setSession(data.session));
   const saveNotes = async (answer, data) => {
@@ -182,10 +184,15 @@ export default function SessionResultPage() {
         transition={{ duration: reducedMotion ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] }}
         className="card cp-result-hero p-8 text-center bg-gradient-card"
       >
-        <div className="cp-result-score inline-flex items-center justify-center w-24 h-24 rounded-full border-4 mb-4"
-          style={{ borderColor: score == null ? '#64748b' : scoreColor, boxShadow: score == null ? 'none' : `0 0 30px ${scoreColor}40` }}>
-          <span className="text-2xl font-display font-bold" style={{ color: score == null ? '#94a3b8' : scoreColor }}>{score == null ? '—' : `${score}%`}</span>
-        </div>
+        <motion.div
+          initial={reducedMotion ? false : { opacity: 0, scale: 0.86 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: reducedMotion ? 0 : 0.42, delay: reducedMotion ? 0 : 0.12, ease: [0.22, 1, 0.36, 1] }}
+          className="cp-result-score inline-flex items-center justify-center w-24 h-24 rounded-full border-4 mb-4"
+          style={{ borderColor: score == null ? '#64748b' : scoreColor, boxShadow: score == null ? 'none' : `0 0 30px ${scoreColor}40` }}
+        >
+          <span className="text-2xl font-display font-bold" style={{ color: score == null ? '#94a3b8' : scoreColor }}>{score == null ? '—' : `${animatedScore}%`}</span>
+        </motion.div>
         <h2 className="text-2xl font-display font-bold text-white mb-1">{scoreLabel}!</h2>
         <p className="text-slate-400 mb-4">{session.interviewId?.jobTitle} • {answers.filter((a) => a.answerText?.trim()).length} of {answers.length} questions answered</p>
         {pollingError && <p role="alert" className="text-sm text-[var(--cp-danger-ink)]">{pollingError}</p>}

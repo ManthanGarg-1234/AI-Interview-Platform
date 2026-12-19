@@ -1,4 +1,4 @@
-# CareerPrepAI — Database Schema & Impact Plan
+# HirePulseAI — Database Schema & Impact Plan
 
 **Database:** MongoDB (Mongoose `8.2.3`)  
 **Constraint:** Preserve existing collections, indexes, and production-style records. Use additive schema extensions and safe defaults.

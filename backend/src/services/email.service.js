@@ -21,7 +21,7 @@ const escapeHtml = (value) =>
 const renderEmailTemplate = ({ title, message, actionUrl = '', category = 'notification' }) => {
   const safeTitle = escapeHtml(title);
   const safeMessage = escapeHtml(message);
-  const appName = process.env.APP_NAME || 'HirePulse';
+  const appName = process.env.APP_NAME || 'HirePulseAI';
   const safeUrl = actionUrl && /^https?:\/\//i.test(actionUrl) ? actionUrl : '';
 
   const text = [
@@ -29,7 +29,7 @@ const renderEmailTemplate = ({ title, message, actionUrl = '', category = 'notif
     '',
     message,
     safeUrl ? `\nOpen: ${safeUrl}` : '',
-    '\nYou can manage your notification preferences in your HirePulse Profile settings.',
+    '\nYou can manage your notification preferences in your HirePulseAI Profile settings.',
   ]
     .filter(Boolean)
     .join('\n');

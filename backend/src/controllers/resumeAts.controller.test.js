@@ -66,7 +66,23 @@ describe('resumeAts.controller', () => {
         _id: '507f1f77bcf86cd799439011',
         originalName: 'cv.pdf',
         versionLabel: 'v2',
-        atsAnalysis: { score: 79, summary: 'Good match', matchedKeywords: ['react'], missingKeywords: ['graphql'], bulletRewrites: [] },
+        atsAnalysis: {
+          score: 79,
+          roleMatchScore: 76,
+          atsReadabilityScore: 86,
+          confidence: 'high',
+          summary: 'Good match',
+          matchedKeywords: ['react'],
+          missingKeywords: ['graphql'],
+          dimensions: [{ label: 'Required skill coverage', score: 75, summary: 'Most required skills have evidence.' }],
+          strengths: [{ title: 'Role alignment', detail: 'Strong React evidence.' }],
+          weaknesses: [{ title: 'Quantified impact', detail: 'Add measurable outcomes.' }],
+          priorityActions: [{ title: 'Add metrics', detail: 'Only use known metrics.' }],
+          matchedRequirements: [{ requirement: 'React', priority: 'required', evidence: 'Built React dashboards.' }],
+          missingRequirements: [{ requirement: 'GraphQL', priority: 'required' }],
+          atsIssues: ['Add measurable outcomes.'],
+          bulletRewrites: [],
+        },
       }),
     });
     const req = { params: { id: '507f1f77bcf86cd799439011' }, user: { _id: 'user-1' } };
@@ -77,5 +93,7 @@ describe('resumeAts.controller', () => {
     expect(res.setHeader).toHaveBeenCalledWith('Content-Disposition', expect.stringContaining('resume-analysis-'));
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.send).toHaveBeenCalledWith(expect.stringContaining('79/100'));
+    expect(res.send).toHaveBeenCalledWith(expect.stringContaining('Evidence-Based Requirement Match'));
+    expect(res.send).toHaveBeenCalledWith(expect.stringContaining('Priority Improvement Plan'));
   });
 });

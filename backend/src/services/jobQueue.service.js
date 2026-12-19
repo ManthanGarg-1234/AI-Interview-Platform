@@ -71,7 +71,7 @@ const claimJob = async (jobId = null) => {
       $inc: { attempts: 1 },
     },
     {
-      new: true,
+      returnDocument: 'after',
       sort: { createdAt: 1 },
     },
   );
@@ -95,7 +95,7 @@ const executeClaimedJob = async (job) => {
           leaseExpiresAt: null,
         },
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   }
 
@@ -112,7 +112,7 @@ const executeClaimedJob = async (job) => {
           leaseExpiresAt: null,
         },
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
   } catch (error) {
     const message = String(error?.message || 'Job execution failed').slice(0, 2000);
@@ -129,7 +129,7 @@ const executeClaimedJob = async (job) => {
             leaseExpiresAt: null,
           },
         },
-        { new: true },
+        { returnDocument: 'after' },
       );
     }
 
@@ -146,7 +146,7 @@ const executeClaimedJob = async (job) => {
           leaseExpiresAt: null,
         },
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
 
     if (!isShuttingDown) {

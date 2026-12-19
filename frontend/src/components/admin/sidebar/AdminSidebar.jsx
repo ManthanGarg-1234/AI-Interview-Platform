@@ -59,7 +59,7 @@ export default function AdminSidebar({ collapsed, onNavClick }) {
     <div className="cp-admin-sidebar-inner flex h-full flex-col">
       <div className={`cp-admin-brand flex h-[76px] shrink-0 items-center gap-3 border-b px-4 ${collapsed ? 'justify-center' : ''}`}>
         <span className="cp-admin-brand-mark grid h-9 w-9 shrink-0 place-items-center rounded-xl text-white"><Shield size={17} aria-hidden="true" /></span>
-        {!collapsed && <div className="min-w-0"><p className="cp-admin-brand-name truncate text-sm font-bold">HirePulse</p><div className="mt-1 flex items-center gap-1.5">{isSuperAdmin ? <><Crown size={10} className="text-amber-500" /><span className="cp-admin-role-label text-[10px] font-semibold">Super Admin</span></> : <span className="cp-admin-role-label text-[10px] font-semibold">Admin workspace</span>}</div></div>}
+        {!collapsed && <div className="min-w-0"><p className="cp-admin-brand-name truncate text-sm font-bold">HirePulseAI</p><div className="mt-1 flex items-center gap-1.5">{isSuperAdmin ? <><Crown size={10} className="text-amber-500" /><span className="cp-admin-role-label text-[10px] font-semibold">Super Admin</span></> : <span className="cp-admin-role-label text-[10px] font-semibold">Admin workspace</span>}</div></div>}
       </div>
 
       <nav aria-label="Admin navigation" className="min-h-0 flex-1 space-y-5 overflow-y-auto px-3 py-5">

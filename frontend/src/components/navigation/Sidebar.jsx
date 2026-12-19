@@ -10,7 +10,7 @@ const NAV_GROUPS = [
   { label: 'Overview', items: [
     { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard', end: true },
     { to: '/readiness', icon: Target, label: 'Readiness center', candidateOnly: true },
-    { to: '/copilot', icon: BrainCircuit, label: 'Career copilot', candidateOnly: true },
+    { to: '/copilot', icon: BrainCircuit, label: 'Ask Pulse', candidateOnly: true },
   ] },
   { label: 'Practice', items: [
     { to: '/interviews', icon: ClipboardList, label: 'Interviews', end: true },
@@ -115,17 +115,17 @@ function SidebarContent({ user, collapsed, pathname, onNavigate, onLogout }) {
     <div className="flex min-h-0 flex-1 flex-col">
       <div className={`cp-sidebar-brand flex h-[76px] shrink-0 items-center gap-3 border-b px-5 ${collapsed ? 'justify-center px-2' : ''}`}>
         <span className="cp-sidebar-mark grid h-10 w-10 shrink-0 place-items-center rounded-xl text-white"><BrainCircuit size={21} aria-hidden="true" /></span>
-        {!collapsed && <span className="min-w-0"><span className="block font-display text-base font-bold tracking-tight">Hire<span className="cp-brand-wordmark">Pulse</span></span><span className="cp-sidebar-subtitle block text-[11px]">Interview preparation</span></span>}
+        {!collapsed && <span className="min-w-0"><span className="block font-display text-base font-bold tracking-tight">Hire<span className="cp-brand-wordmark">PulseAI</span></span><span className="cp-sidebar-subtitle block text-[11px]">Interview preparation</span></span>}
       </div>
 
-      <nav aria-label="Main navigation" className="min-h-0 flex-1 space-y-6 overflow-y-auto px-3 py-5">
+      <nav aria-label="Main navigation" className="cp-sidebar-nav min-h-0 flex-1 overflow-y-auto px-3 py-5">
         {groups.map((group) => (
-          <section key={group.label}>
+          <section key={group.label} className="cp-sidebar-nav-section">
             {!collapsed && <h2 className="cp-sidebar-group-label mb-2 px-3 text-[10px] font-bold uppercase tracking-[.14em]">{group.label}</h2>}
-            <div className="space-y-1">
+            <div className="flex flex-col gap-1">
               {group.items.map(({ to, icon: Icon, label, end }) => (
                 <NavLink key={to} to={to} end={end} title={collapsed ? label : undefined} onClick={onNavigate}
-                  className={({ isActive }) => `cp-nav-link group flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${collapsed ? 'justify-center px-2' : ''} ${isActive ? 'cp-nav-link-active' : 'cp-nav-link-idle'}`}>
+                  className={({ isActive }) => `cp-nav-link cp-sidebar-nav-item group flex items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors ${collapsed ? 'justify-center px-2' : ''} ${isActive ? 'cp-nav-link-active' : 'cp-nav-link-idle'}`}>
                   {({ isActive }) => <>
                     <Icon size={18} className="shrink-0" aria-hidden="true" />
                     {!collapsed && <span className="truncate">{label}</span>}

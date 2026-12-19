@@ -127,7 +127,7 @@ export default function LoginPage() {
       </form>
 
       <p className="mt-6 text-center text-sm text-[var(--cp-text-muted)]">
-        New to HirePulse?{' '}
+        New to HirePulseAI?{' '}
         <Link to="/register" className="font-semibold text-[var(--cp-brand)] transition-colors hover:underline">
           Create an account
         </Link>

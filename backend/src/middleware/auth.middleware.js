@@ -11,6 +11,14 @@ exports.protect = async (req, res, next) => {
   }
 
   if (!token) {
+    const cookie = String(req.headers.cookie || '')
+      .split(';')
+      .map((part) => part.trim())
+      .find((part) => part.startsWith('candidate_access_token='));
+    if (cookie) token = decodeURIComponent(cookie.slice('candidate_access_token='.length));
+  }
+
+  if (!token) {
     return next(new AppError('You are not logged in. Please sign in to access.', 401));
   }
 

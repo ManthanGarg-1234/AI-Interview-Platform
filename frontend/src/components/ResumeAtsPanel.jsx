@@ -86,7 +86,7 @@ export default function ResumeAtsPanel({ resumeId, defaultRole = '', mode = 'mat
         <p className="text-xs text-ink-muted">{jobDescription.length}/5,000 characters</p>
         {error && (
           <div role="alert" className="space-y-2">
-            <p className="text-xs font-medium text-[var(--cp-danger-ink)]">{error}</p>
+            <p className="text-xs font-medium text-black">{error}</p>
             <button type="button" className="btn-secondary !min-h-8 !px-3 text-xs" onClick={() => handleAnalyze()}>
               Retry analysis
             </button>
@@ -98,58 +98,158 @@ export default function ResumeAtsPanel({ resumeId, defaultRole = '', mode = 'mat
       </form>
 
       {result && (
-        <div className="space-y-4 border-t border-surface-border pt-4">
+        <div className="space-y-4 rounded-xl border border-black bg-white p-5 text-black">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-1">
-              <span className="text-sm font-medium text-ink">{result.matchExplanation || result.summary}</span>
-              {result.evaluationMode && result.evaluationMode !== 'ai_assisted' && (
-                <p className="text-xs text-[var(--cp-warning-ink)]">
+              <span className="text-sm font-medium text-black">{result.matchExplanation || result.summary}</span>
+              {['keyword_only', 'keyword_fallback'].includes(result.evaluationMode) && (
+                <p className="text-xs text-black">
                   Keyword coverage mode only (AI rewrite suggestions unavailable).
                 </p>
               )}
+              {result.evaluationMode === 'evidence_based' && (
+                <p className="text-xs text-black">
+                  Evidence-based report with deterministic scoring.
+                </p>
+              )}
             </div>
-            <span className="font-display text-2xl font-bold text-[var(--cp-primary)]">{result.atsScore}/100</span>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-[var(--cp-success-ink)] mb-2">Matched Skills</p>
-              <div className="flex flex-wrap gap-1.5">
-                {(result.matchedSkills || result.matchedKeywords || []).map((kw) => (
-                  <span key={kw} className="badge badge-success">{kw}</span>
-                ))}
-              </div>
-            </div>
-            <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-[var(--cp-danger-ink)] mb-2">Keywords not found in resume</p>
-              <div className="flex flex-wrap gap-1.5">
-                {(result.missingSkills || result.missingKeywords || []).map((kw) => (
-                  <span key={kw} className="badge badge-danger">{kw}</span>
-                ))}
-              </div>
-              <p className="text-xs text-ink-muted">A keyword absent from this resume may still be a skill you have. Verify each gap and add truthful evidence where appropriate.</p>
+            <div className="text-right">
+              <span className="font-display text-3xl font-bold text-black">{result.atsScore}/100</span>
+              {result.confidence && <p className="text-[10px] uppercase tracking-wider text-black">{result.confidence} confidence</p>}
             </div>
           </div>
 
-          {(result.bulletRewrites || []).length > 0 && (
-            <div className="space-y-2.5">
-              <p className="text-xs font-bold uppercase tracking-wider text-ink-muted">Suggested Bullet Rewrites</p>
-              {result.bulletRewrites.map((b, idx) => (
-                <div key={idx} className="rounded-lg border border-surface-border bg-surface p-3 space-y-1.5 text-xs">
-                  <p className="text-ink-muted line-through">{b.original}</p>
-                  <p className="font-semibold text-[var(--cp-success-ink)]">{b.rewritten}</p>
-                  {b.rationale && <p className="text-ink-muted">{b.rationale}</p>}
+          {(result.roleMatchScore != null || result.atsReadabilityScore != null) && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {[
+                ['Role match', result.roleMatchScore],
+                ['ATS readability', result.atsReadabilityScore],
+              ].map(([label, score]) => (
+                <div key={label} className="rounded-xl border border-black/30 bg-white p-3">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-black">{label}</span>
+                    <span className="font-bold text-black">{score}/100</span>
+                  </div>
+                  <div className="mt-2 h-2 overflow-hidden rounded-full bg-black/10">
+                    <div className="h-full rounded-full bg-black" style={{ width: `${score}%` }} />
+                  </div>
                 </div>
               ))}
             </div>
           )}
 
+          {(result.dimensions || []).length > 0 && (
+            <div className="rounded-xl border border-black/30 bg-white p-4">
+              <p className="text-xs font-bold uppercase tracking-wider text-black">Score dimensions</p>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                {result.dimensions.map((dimension) => (
+                  <div key={dimension.key}>
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-medium text-black">{dimension.label}</span>
+                      <span className="text-black">
+                        {dimension.score}/100
+                      </span>
+                    </div>
+                    <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-black/10">
+                      <div
+                        className="h-full rounded-full bg-black"
+                        style={{ width: `${dimension.score}%` }}
+                      />
+                    </div>
+                    <p className="mt-1 text-[11px] leading-4 text-black">{dimension.summary}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {(result.strengths || []).length > 0 && (
+            <div className="rounded-xl border border-black/30 bg-white p-4">
+              <p className="text-xs font-bold uppercase tracking-wider text-black">Best points</p>
+              <ul className="mt-2 space-y-2 text-xs text-black">
+                {result.strengths.map((item, index) => (
+                  <li key={`${item.title}-${index}`}><strong>{item.title}:</strong> {item.detail}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {(result.weaknesses || []).length > 0 && (
+            <div className="rounded-xl border border-black/30 bg-white p-4">
+              <p className="text-xs font-bold uppercase tracking-wider text-black">Weak points to improve</p>
+              <ul className="mt-2 space-y-2 text-xs text-black">
+                {result.weaknesses.map((item, index) => (
+                  <li key={`${item.title}-${index}`}><strong>{item.title}:</strong> {item.detail}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {(result.priorityActions || []).length > 0 && (
+            <div className="rounded-xl border border-black/30 bg-white p-4">
+              <p className="text-xs font-bold uppercase tracking-wider text-black">Priority improvement plan</p>
+              <ol className="mt-3 space-y-3">
+                {result.priorityActions.map((action, index) => (
+                  <li key={`${action.title}-${index}`} className="flex gap-3 text-xs">
+                    <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full border border-black bg-white font-bold text-black">{index + 1}</span>
+                    <div>
+                      <p className="font-semibold text-black">{action.title}</p>
+                      <p className="mt-0.5 text-black">{action.detail}</p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-black mb-2">Matched Skills</p>
+              <div className="flex flex-wrap gap-1.5">
+                {(result.matchedSkills || result.matchedKeywords || []).map((kw) => (
+                  <span key={kw} className="rounded-full border border-black bg-white px-2 py-1 text-xs text-black">{kw}</span>
+                ))}
+              </div>
+            </div>
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-black mb-2">Keywords not found in resume</p>
+              <div className="flex flex-wrap gap-1.5">
+                {(result.missingSkills || result.missingKeywords || []).map((kw) => (
+                  <span key={kw} className="rounded-full border border-black bg-black px-2 py-1 text-xs text-white">{kw}</span>
+                ))}
+              </div>
+              <p className="text-xs text-black">A keyword absent from this resume may still be a skill you have. Verify each gap and add truthful evidence where appropriate.</p>
+            </div>
+          </div>
+
+          {(result.bulletRewrites || []).length > 0 && (
+            <div className="space-y-2.5">
+              <p className="text-xs font-bold uppercase tracking-wider text-black">Suggested Bullet Rewrites</p>
+              {result.bulletRewrites.map((b, idx) => (
+                <div key={idx} className="rounded-lg border border-black/30 bg-white p-3 space-y-1.5 text-xs">
+                  <p className="text-black line-through">{b.original}</p>
+                  <p className="font-semibold text-black">{b.rewritten}</p>
+                  {b.rationale && <p className="text-black">{b.rationale}</p>}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {(result.atsIssues || []).length > 0 && (
+            <div className="text-xs text-black">
+              <p className="font-bold uppercase tracking-wider">ATS parsing issues</p>
+              <ul className="mt-2 list-disc space-y-1 pl-5">
+                {result.atsIssues.map((issue, index) => <li key={`${issue}-${index}`}>{issue}</li>)}
+              </ul>
+            </div>
+          )}
+
           {Array.isArray(result.recommendedPractice) && result.recommendedPractice.length > 0 && (
             <div className="space-y-2">
-              <p className="text-xs font-bold uppercase tracking-wider text-ink-muted">Preparation Recommendations</p>
+              <p className="text-xs font-bold uppercase tracking-wider text-black">Preparation Recommendations</p>
               <div className="flex flex-wrap gap-2">
                 {result.recommendedPractice.map((item, idx) => (
-                  <Link key={idx} to={item.path} className="btn-secondary !min-h-8 !px-3 text-xs">
+                  <Link key={idx} to={item.path} className="inline-flex min-h-8 items-center rounded-lg border border-black bg-white px-3 text-xs text-black">
                     {item.title}
                   </Link>
                 ))}

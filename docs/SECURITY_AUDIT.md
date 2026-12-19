@@ -1,4 +1,4 @@
-# CareerPrepAI — Security Audit & Remediation (B00)
+# HirePulseAI — Security Audit & Remediation (B00)
 
 **Audit Date:** 2026-12-07  
 **Classification:** Internal Engineering Security Review

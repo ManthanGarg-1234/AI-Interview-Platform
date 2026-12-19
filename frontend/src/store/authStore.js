@@ -21,22 +21,18 @@ export const useAuthStore = create(
           refreshToken: refreshToken ?? state.refreshToken,
         })),
 
-      completeLogin: ({ user, accessToken, refreshToken }) => set({
+      completeLogin: ({ user }) => set({
         user,
-        accessToken,
-        refreshToken,
+        accessToken: null,
+        refreshToken: null,
         isAuthenticated: true,
         isLoading: false,
         isInitialized: true,
       }),
 
       initializeAuth: async () => {
-        const { accessToken, isInitialized } = get();
+        const { isInitialized } = get();
         if (isInitialized) return;
-        if (!accessToken) {
-          set({ isInitialized: true, isAuthenticated: false });
-          return;
-        }
         try {
           const { data } = await api.get('/auth/me');
           if (data?.user?.role === 'candidate') {
@@ -82,8 +78,8 @@ export const useAuthStore = create(
           }
           set({
             user: data.user,
-            accessToken: data.accessToken,
-            refreshToken: data.refreshToken,
+            accessToken: null,
+            refreshToken: null,
             isAuthenticated: true,
             isLoading: false,
             isInitialized: true,
@@ -101,8 +97,8 @@ export const useAuthStore = create(
           const { data } = await api.post('/auth/register', { name, email, password });
           set({
             user: data.user,
-            accessToken: data.accessToken,
-            refreshToken: data.refreshToken,
+            accessToken: null,
+            refreshToken: null,
             isAuthenticated: true,
             isLoading: false,
             isInitialized: true,
@@ -115,13 +111,10 @@ export const useAuthStore = create(
       },
 
       logout: async () => {
-        const { accessToken, refreshToken } = get();
-        if (accessToken) {
-          try {
-            await api.post('/auth/logout', { refreshToken });
-          } catch {
-            // Local logout always proceeds even if the server request fails.
-          }
+        try {
+          await api.post('/auth/logout');
+        } catch {
+          // Local logout always proceeds even if the server request fails.
         }
         set({
           user: null,
@@ -140,8 +133,6 @@ export const useAuthStore = create(
       name: 'ai-interview-auth',
       partialize: (state) => ({
         user: state.user,
-        accessToken: state.accessToken,
-        refreshToken: state.refreshToken,
         isAuthenticated: state.isAuthenticated,
       }),
     }

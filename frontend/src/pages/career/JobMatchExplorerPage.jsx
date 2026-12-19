@@ -5,6 +5,14 @@ import { EmptyState, ErrorState, PageHeader, SkeletonBlock } from '@/components/
 import ResumeAtsPanel from '@/components/ResumeAtsPanel';
 import { resumeAPI, userAPI } from '@/services/api';
 
+const ROLE_PRESETS = [
+  'Frontend Engineer',
+  'Backend Engineer',
+  'Full Stack Engineer',
+  'Data Analyst',
+  'DevOps Engineer',
+];
+
 export default function JobMatchExplorerPage({ mode = 'match' }) {
   const [resumes, setResumes] = useState([]);
   const [selectedResumeId, setSelectedResumeId] = useState('');
@@ -95,9 +103,31 @@ export default function JobMatchExplorerPage({ mode = 'match' }) {
         )}
       </section>
 
+      {!loading && !error && (
+        <section aria-label="Target role shortcuts" className="card p-5 space-y-3">
+          <div>
+            <h2 className="font-semibold text-[var(--cp-text)]">Target role shortcuts</h2>
+            <p className="text-xs text-[var(--cp-text-muted)]">Start from a common role or enter a custom role in the analysis form.</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {ROLE_PRESETS.map((role) => (
+              <button
+                type="button"
+                key={role}
+                className={`btn-secondary text-xs ${targetRole === role ? 'border-brand-600 text-brand-700' : ''}`}
+                aria-pressed={targetRole === role}
+                onClick={() => setTargetRole(role)}
+              >
+                {role}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
       {!loading && !error && selectedResumeId && (
         <ResumeAtsPanel
-          key={selectedResumeId}
+          key={`${selectedResumeId}-${targetRole}`}
           resumeId={selectedResumeId}
           defaultRole={targetRole}
           mode={skillsMode ? 'skills' : 'match'}

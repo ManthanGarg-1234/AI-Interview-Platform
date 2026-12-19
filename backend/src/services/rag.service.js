@@ -1,7 +1,10 @@
+const crypto = require('crypto');
 const { OpenAIEmbeddings } = require('@langchain/openai');
 const { chunkResumeAndJD } = require('./chunking.service');
 const { normalizeChunks } = require('../utils/normalizer');
 const { optimizeQuery } = require('./optimizer.service');
+const RagEmbedding = require('../models/RagEmbedding.model');
+const logger = require('../config/logger');
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Cosine Similarity (pure Node.js – no native FAISS needed on Windows)
@@ -30,14 +33,52 @@ const buildSemanticChunks = (resumeText, jdText) => {
 //  Step 2 – Embedding Pipeline (in-memory vector store)
 //  Each chunk is embedded preserving its metadata.
 // ─────────────────────────────────────────────────────────────────────────────
-const createAndStoreEmbeddings = async (chunks) => {
+const createAndStoreEmbeddings = async (chunks, sourceHash = '') => {
   if (!process.env.OPENAI_API_KEY) {
     throw new Error('OPENAI_API_KEY is missing. Required for embedding generation.');
   }
 
   const embeddingsClient = new OpenAIEmbeddings({ modelName: 'text-embedding-3-small', maxRetries: 0 });
-  const chunkTexts       = chunks.map((c) => c.content);
-  const chunkVectors     = await embeddingsClient.embedDocuments(chunkTexts);
+  const chunkTexts = chunks.map((c) => c.content);
+
+  if (sourceHash) {
+    try {
+      const stored = await RagEmbedding.find({ sourceHash }).sort({ chunkIndex: 1 }).lean();
+      if (stored.length === chunks.length && stored.every((row, idx) =>
+        row.chunkIndex === idx && row.content === chunks[idx].content && Array.isArray(row.embedding) && row.embedding.length)) {
+        return {
+          embeddingsClient,
+          chunks: stored.map((row) => ({ content: row.content, metadata: row.metadata })),
+          chunkVectors: stored.map((row) => row.embedding),
+        };
+      }
+    } catch (error) {
+      logger.warn(`[RAG] Persistent embedding lookup failed (${error.message}). Rebuilding in memory.`);
+    }
+  }
+
+  const chunkVectors = await embeddingsClient.embedDocuments(chunkTexts);
+
+  if (sourceHash) {
+    try {
+      await RagEmbedding.bulkWrite(chunks.map((chunk, chunkIndex) => ({
+        updateOne: {
+          filter: { sourceHash, chunkIndex },
+          update: {
+            $set: {
+              content: chunk.content,
+              metadata: chunk.metadata || {},
+              embedding: chunkVectors[chunkIndex],
+            },
+          },
+          upsert: true,
+        },
+      })));
+      await RagEmbedding.deleteMany({ sourceHash, chunkIndex: { $gte: chunks.length } });
+    } catch (error) {
+      logger.warn(`[RAG] Persistent embedding write failed (${error.message}). Continuing with in-memory vectors.`);
+    }
+  }
 
   // Return in-memory store: chunks retain full { content, metadata }
   return { embeddingsClient, chunks, chunkVectors };
@@ -126,7 +167,10 @@ const extractContextViaRAG = async (resumeText, jobDescription) => {
     }
 
     // Step 2: Embed & store
-    const vectorStore = await createAndStoreEmbeddings(chunks);
+    const sourceHash = crypto.createHash('sha256')
+      .update(`${resumeText || ''}\n---\n${jobDescription || ''}`)
+      .digest('hex');
+    const vectorStore = await createAndStoreEmbeddings(chunks, sourceHash);
 
     // Step 3: Retrieve with boosted semantic search
     const retrievedContext = await retrieveRelevantContext(vectorStore);

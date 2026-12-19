@@ -11,7 +11,7 @@ const copilotChatLimiter = rateLimit({
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   skip: () => process.env.NODE_ENV === 'test',
-  message: { success: false, message: 'Copilot rate limit reached. Please wait a few minutes.' },
+  message: { success: false, message: 'Ask Pulse rate limit reached. Please wait a few minutes.' },
 });
 
 router.use(protect, restrictTo('candidate'));

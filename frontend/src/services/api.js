@@ -103,7 +103,7 @@ export const careerIntelligenceAPI = {
   getSkills: () => api.get('/career-intelligence/skills'),
 };
 
-// ── AI Career Copilot ──────────────────────────────────────────────
+// ── Ask Pulse career assistant ───────────────────────────────────
 export const copilotAPI = {
   getSuggestions: () => api.get('/copilot/suggestions'),
   listConversations: () => api.get('/copilot/conversations'),

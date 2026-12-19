@@ -37,7 +37,7 @@ export default function PublicReportPage() {
         <div className="mx-auto flex h-14 max-w-4xl items-center justify-between px-4 sm:px-6">
           <Link to="/" className="flex items-center gap-2 font-display text-sm font-bold text-ink">
             <BrainCircuit size={18} className="text-[var(--cp-primary)]" aria-hidden="true" />
-            HirePulse
+            HirePulseAI
           </Link>
           <ThemeToggle />
         </div>

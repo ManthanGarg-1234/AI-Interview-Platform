@@ -3,6 +3,17 @@ const jwt = require('jsonwebtoken');
 
 const isProduction = () => process.env.NODE_ENV === 'production';
 
+const getAuthCookieSameSite = () => {
+  const configured = process.env.AUTH_COOKIE_SAME_SITE?.toLowerCase();
+  if (configured) {
+    if (!['lax', 'strict', 'none'].includes(configured)) {
+      throw new Error('AUTH_COOKIE_SAME_SITE must be lax, strict, or none.');
+    }
+    return configured;
+  }
+  return isProduction() ? 'none' : 'lax';
+};
+
 const getCandidateAccessSecret = () => process.env.JWT_SECRET;
 const getCandidateRefreshSecret = () => process.env.JWT_REFRESH_SECRET;
 
@@ -100,6 +111,8 @@ const sendTokenResponse = (user, statusCode, res, tokens = null) => {
     createdAt: user.createdAt,
   };
 
+  setAuthCookies(res, { accessToken, refreshToken });
+
   res.status(statusCode).json({
     success: true,
     accessToken,
@@ -108,12 +121,37 @@ const sendTokenResponse = (user, statusCode, res, tokens = null) => {
   });
 };
 
+const getCookieOptions = (maxAge) => ({
+  httpOnly: true,
+  secure: process.env.NODE_ENV === 'production',
+  sameSite: getAuthCookieSameSite(),
+  path: '/',
+  maxAge,
+});
+
+const setAuthCookies = (res, tokens) => {
+  res.cookie('candidate_access_token', tokens.accessToken, getCookieOptions(15 * 60 * 1000));
+  res.cookie('candidate_refresh_token', tokens.refreshToken, getCookieOptions(30 * 24 * 60 * 60 * 1000));
+};
+
+const clearAuthCookies = (res) => {
+  const cookieOptions = {
+    path: '/',
+    sameSite: getAuthCookieSameSite(),
+    secure: process.env.NODE_ENV === 'production',
+  };
+  res.clearCookie('candidate_access_token', cookieOptions);
+  res.clearCookie('candidate_refresh_token', cookieOptions);
+};
+
 module.exports = {
   generateAccessToken,
   generateRefreshToken,
   verifyAccessToken,
   verifyRefreshToken,
   sendTokenResponse,
+  setAuthCookies,
+  clearAuthCookies,
   validateJwtConfiguration,
   getCandidateAccessSecret,
   getCandidateRefreshSecret,

@@ -37,6 +37,7 @@ describe('CareerCopilotPage', () => {
     );
 
     expect(await screen.findByText(/Readiness: 78%/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Ask Pulse' })).toBeInTheDocument();
     expect(screen.getByText('Explain my placement readiness score')).toBeInTheDocument();
   });
 });

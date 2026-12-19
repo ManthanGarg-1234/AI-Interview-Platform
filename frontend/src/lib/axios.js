@@ -15,30 +15,13 @@ import axios from 'axios';
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || '/api',
   timeout: 30_000,
+  withCredentials: true,
   headers: { 'Content-Type': 'application/json' },
 });
-
-// ─── Helper: read token from Zustand persisted storage ───────────
-// Zustand persist wraps state as: { state: { accessToken, ... }, version: 0 }
-const getStoredAuth = () => {
-  try {
-    const raw = localStorage.getItem('ai-interview-auth');
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    // Zustand persist format: { state: { ... } }
-    return parsed?.state ?? parsed;
-  } catch {
-    return {};
-  }
-};
 
 // ─── Request Interceptor ──────────────────────────────────────────
 api.interceptors.request.use(
   (config) => {
-    const { accessToken } = getStoredAuth();
-    if (accessToken) {
-      config.headers.Authorization = `Bearer ${accessToken}`;
-    }
     return config;
   },
   (error) => Promise.reject(error)
@@ -77,43 +60,20 @@ api.interceptors.response.use(
     originalRequest._retry = true;
     isRefreshing = true;
 
-    const { refreshToken } = getStoredAuth();
-
-    if (!refreshToken) {
-      // No refresh token — force logout by clearing storage
-      localStorage.removeItem('ai-interview-auth');
-      window.dispatchEvent(new Event('auth:logout'));
-      isRefreshing = false;
-      return Promise.reject(error);
-    }
-
     try {
       const { data } = await axios.post(
         `${import.meta.env.VITE_API_URL || '/api'}/auth/refresh`,
-        { refreshToken }
+        {},
+        { withCredentials: true },
       );
 
       const newToken = data.accessToken;
-      const newRefreshToken = data.refreshToken;
-
-      // Update stored token — preserve Zustand persist wrapper { state: { ... } }
-      const raw = localStorage.getItem('ai-interview-auth');
-      const zustandStore = raw ? JSON.parse(raw) : { state: {} };
-      zustandStore.state = {
-        ...zustandStore.state,
-        accessToken: newToken,
-        ...(newRefreshToken ? { refreshToken: newRefreshToken } : {}),
-      };
-      localStorage.setItem('ai-interview-auth', JSON.stringify(zustandStore));
-
 
       processQueue(null, newToken);
-      originalRequest.headers.Authorization = `Bearer ${newToken}`;
       return api(originalRequest);
 
     } catch (refreshError) {
       processQueue(refreshError, null);
-      localStorage.removeItem('ai-interview-auth');
       window.dispatchEvent(new Event('auth:logout'));
       return Promise.reject(refreshError);
 

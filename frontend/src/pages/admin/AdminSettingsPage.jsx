@@ -28,7 +28,7 @@ export default function AdminSettingsPage() {
   // Unified Form settings state
   const [form, setForm] = useState({
     general: {
-      appName: 'HirePulse',
+      appName: 'HirePulseAI',
       logo: '',
       theme: 'dark',
       maintenanceMode: false,

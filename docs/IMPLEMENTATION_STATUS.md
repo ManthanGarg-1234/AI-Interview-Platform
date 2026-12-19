@@ -1,4 +1,4 @@
-# CareerPrepAI — Persistent Implementation Status
+# HirePulseAI — Persistent Implementation Status
 
 Last Updated: 2026-12-07 (Batch B10 Verification)
 
@@ -10,7 +10,7 @@ Last Updated: 2026-12-07 (Batch B10 Verification)
 | B01 | AI Interview Engine 2.0 | **Completed** | Modes, personalities, adaptive difficulty, session state sync & socket reconnect |
 | B02 | Evaluation Engine 2.0 | **Completed** | Confidence & insufficient-evidence guardrails, model-answer comparison, historical comparison |
 | B03 | Career Intelligence Engine & Readiness Center | **Completed** | `SkillEvidence`, `ReadinessSnapshot`, 6-pillar readiness, no-zero missing handling, UI |
-| B04 | AI Career Copilot | **Completed** | `CopilotConversation`, context assembly, confirmation-gated tasks, isolation tests, UI |
+| B04 | Ask Pulse | **Completed** | `CopilotConversation`, context assembly, confirmation-gated tasks, isolation tests, UI |
 | B05 | Resume Intelligence 2.0 | **Completed** | Versioning, comparison API & UI, analysis history, downloadable markdown report |
 | B06 | Adaptive Learning & DSA Tracker | **Completed** | `SkillMastery`, approach/complexity notes, AI conceptual hints, DSA analytics (no IDE) |
 | B07 | Job Tracker 2.0 & Communication Coach | **Completed** | `Notification` dedupe, calendar view, status history, filler/repeated/WPM metrics |
@@ -29,7 +29,7 @@ Last Updated: 2026-12-07 (Batch B10 Verification)
 | P0.2 | Advanced Interview Evaluation Engine | Partial | **Done** | **Done** | **Done** | `interviewAI.test.js`, `sessionEvaluationQueue.test.js`, `SessionResultPage.test.jsx` PASS | None |
 | P0.3 | Unified Career Intelligence Engine | Missing | **Done** | **Done** | **Done** | `careerIntelligence.service.test.js` PASS | None |
 | P0.4 | Placement Readiness Center | Missing | **Done** | **Done** | **Done** | `careerIntelligence.service.test.js`, frontend lint/test PASS | None |
-| P0.5 | AI Career Copilot | Missing | **Done** | **Done** | **Done** | `copilot.service.test.js`, frontend lint/test PASS | None |
+| P0.5 | Ask Pulse | Missing | **Done** | **Done** | **Done** | `copilot.service.test.js`, frontend lint/test PASS | None |
 | P0.6 | Resume & ATS Intelligence 2.0 | Partial | **Done** | **Done** | **Done** | `resumeAts.controller.test.js`, `ResumeAtsPanel.test.jsx` PASS | None |
 | P1.1 | Adaptive Learning Engine | Partial | **Done** | **Done** | **Done** | `practice.controller.test.js`, frontend lint/test PASS | None |
 | P1.2 | DSA Preparation & Progress Tracker (No IDE) | Partial | **Done** | **Done** | **Done** | `practice.controller.test.js`, frontend lint/test PASS | None |

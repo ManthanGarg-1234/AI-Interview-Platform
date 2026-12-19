@@ -43,6 +43,7 @@ const getLegacyDecryptKeys = () => {
     if (process.env.JWT_SECRET) {
       keys.push(deriveKey(process.env.JWT_SECRET));
     }
+    keys.push(deriveKey('hirepulseai-dev-fallback-key'));
     keys.push(deriveKey('careerprep-dev-fallback-key'));
     keys.push(deriveKey('hirepulse-dev-fallback-key'));
   }

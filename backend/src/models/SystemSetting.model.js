@@ -10,7 +10,7 @@ const mongoose = require('mongoose');
 const systemSettingSchema = new mongoose.Schema(
   {
     general: {
-      appName: { type: String, default: 'HirePulse' },
+      appName: { type: String, default: 'HirePulseAI' },
       logo: { type: String, default: '' },
       theme: { type: String, enum: ['dark', 'light', 'custom'], default: 'dark' },
       maintenanceMode: { type: Boolean, default: false },

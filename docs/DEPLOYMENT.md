@@ -52,7 +52,7 @@ The backend uses both HTTP APIs and Socket.IO. Keep WebSocket support enabled at
 3. Set these Vercel project environment variables for the Production environment:
 
    - `VITE_API_URL=https://<backend-host>/api` — include `/api`; use the deployed backend URL, not `localhost`.
-   - `VITE_APP_NAME=AI Interview Prep` (optional)
+   - `VITE_APP_NAME=HirePulseAI` (optional)
 
    `VITE_API_URL` is embedded during the frontend build, so redeploy after changing it. Never put API keys, JWT secrets, OAuth client secrets, or database credentials in `VITE_*` variables; browser code can expose them.
 4. Redeploy after setting variables, then visit the frontend URL and test login, API calls, and a live interview connection.

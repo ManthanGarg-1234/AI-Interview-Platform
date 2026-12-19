@@ -45,7 +45,13 @@ const loginValidation = [
 ];
 
 const refreshValidation = [
-  body('refreshToken').isString().trim().notEmpty().withMessage('Refresh token is required.'),
+  body('refreshToken')
+    .optional()
+    .isString()
+    .withMessage('Refresh token must be a string.')
+    .trim()
+    .notEmpty()
+    .withMessage('Refresh token cannot be empty.'),
 ];
 
 router.post('/register', authLimiter, registerValidation, validate, register);

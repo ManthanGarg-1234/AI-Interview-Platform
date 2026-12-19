@@ -70,5 +70,6 @@ describe('TechnicalAssessmentPage', () => {
     expect(screen.getByRole('heading', { name: 'Configure DBMS' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Transactions & ACID' }));
     expect(screen.getByRole('button', { name: 'Transactions & ACID' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('option', { name: '4 questions' })).toBeEnabled();
   });
 });

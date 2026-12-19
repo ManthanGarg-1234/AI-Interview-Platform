@@ -90,7 +90,7 @@ const sendNotification = async (
         link: String(link || '/dashboard').slice(0, 200),
       },
     },
-    { upsert: true, new: true },
+    { upsert: true, returnDocument: 'after' },
   );
 
   if (!shouldAttemptEmail) {

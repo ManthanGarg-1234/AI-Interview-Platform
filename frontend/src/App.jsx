@@ -7,12 +7,13 @@
  * Route categories:
  *  - Public      → accessible to everyone
  *  - GuestOnly   → redirect to /dashboard if already logged in
- *  - Protected   → redirect to /login if not authenticated
+ *  - Protected   → redirect to the public landing page if not authenticated
  *  - AdminOnly   → redirect to /dashboard if not admin
  */
 
 import { lazy, Suspense, useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useAuth } from '@/hooks';
 import { useAdminAuth } from '@/context';
 
@@ -28,6 +29,7 @@ const AdminLayout     = lazy(() => import('@/layouts/AdminLayout'));
 
 // ─── Pages ───────────────────────────────────────────────────────
 const LandingPage          = lazy(() => import('@/pages/LandingPage'));
+const NotFoundPage         = lazy(() => import('@/pages/NotFoundPage'));
 const LoginPage            = lazy(() => import('@/pages/auth/LoginPage'));
 const RegisterPage         = lazy(() => import('@/pages/auth/RegisterPage'));
 const AuthCallbackPage     = lazy(() => import('@/pages/auth/AuthCallbackPage'));
@@ -46,7 +48,6 @@ const JobMatchExplorerPage = lazy(() => import('@/pages/career/JobMatchExplorerP
 const PlacementReadinessPage = lazy(() => import('@/pages/career/PlacementReadinessPage'));
 const CareerCopilotPage = lazy(() => import('@/pages/career/CareerCopilotPage'));
 const PublicReportPage     = lazy(() => import('@/pages/PublicReportPage'));
-const AccessDeniedPage     = lazy(() => import('@/pages/AccessDeniedPage'));
 const AdminAccessDeniedPage = lazy(() => import('@/pages/admin/AdminAccessDeniedPage'));
 
 // ─── Admin Pages ──────────────────────────────────────────────────
@@ -70,15 +71,14 @@ const AdminAiOpsPage       = lazy(() => import('@/pages/admin/AdminAiOpsPage'));
 
 /**
  * ProtectedRoute — Requires authentication.
- * Waits for auth initialization and preserves original destination on redirect.
+ * Unauthorized visits return to the public landing page.
  */
 const ProtectedRoute = ({ children }) => {
   const { isAuthenticated, isInitialized } = useAuth();
-  const location = useLocation();
   if (!isInitialized) return <SuspenseLoader />;
   return isAuthenticated
     ? children
-    : <Navigate to="/login" state={{ from: `${location.pathname}${location.search}${location.hash}` }} replace />;
+    : <Navigate to="/" replace />;
 };
 
 /**
@@ -94,14 +94,13 @@ const GuestRoute = ({ children }) => {
 
 /**
  * AdminRoute — Only for authenticated admins (via AdminAuthContext).
- * Redirects to /admin/login if not authenticated, preserving destination.
+ * Unauthorized visits return to the public landing page.
  */
 const AdminRoute = ({ children }) => {
   const { isAdminAuthenticated, isLoading } = useAdminAuth();
-  const location = useLocation();
   if (isLoading) return <SuspenseLoader />;
   if (!isAdminAuthenticated) {
-    return <Navigate to="/admin/login" state={{ from: `${location.pathname}${location.search}${location.hash}` }} replace />;
+    return <Navigate to="/" replace />;
   }
   return children;
 };
@@ -129,6 +128,8 @@ const AdminGuestRoute = ({ children }) => {
 // ─── App ──────────────────────────────────────────────────────────
 export default function App() {
   const { initializeAuth } = useAuth();
+  const location = useLocation();
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
     initializeAuth?.();
@@ -136,7 +137,16 @@ export default function App() {
 
   return (
     <Suspense fallback={<SuspenseLoader />}>
-    <Routes>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={location.pathname}
+          initial={reducedMotion ? false : { opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={reducedMotion ? undefined : { opacity: 0, y: -6 }}
+          transition={{ duration: reducedMotion ? 0 : 0.18, ease: [0.22, 1, 0.36, 1] }}
+          className="min-h-screen"
+        >
+          <Routes location={location}>
       {/* ── Public ──────────────────────────────── */}
       <Route path="/" element={<LandingPage />} />
       <Route path="/reports/public/:token" element={<PublicReportPage />} />
@@ -225,8 +235,10 @@ export default function App() {
       </Route>
 
       {/* ── 404 fallback ─────────────────────────── */}
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+      <Route path="*" element={<RouteFallback />} />
+          </Routes>
+        </motion.div>
+      </AnimatePresence>
     </Suspense>
   );
 }
@@ -234,6 +246,33 @@ export default function App() {
 const CandidateRoute = ({ children }) => {
   const { user, isInitialized } = useAuth();
   if (!isInitialized) return <SuspenseLoader />;
-  return user?.role === 'candidate' ? children : <AccessDeniedPage />;
+  return user?.role === 'candidate' ? children : <Navigate to="/" replace />;
+};
+
+const PROTECTED_ROUTE_PREFIXES = [
+  '/dashboard',
+  '/interviews',
+  '/sessions',
+  '/resumes',
+  '/profile',
+  '/student/coding-practice',
+  '/assessments',
+  '/applications',
+  '/job-match',
+  '/skill-gaps',
+  '/readiness',
+  '/copilot',
+  '/admin',
+];
+
+const RouteFallback = () => {
+  const { pathname } = useLocation();
+  const isProtectedRouteFamily = PROTECTED_ROUTE_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+
+  return isProtectedRouteFamily
+    ? <NotFoundPage />
+    : <Navigate to="/" replace />;
 };
 

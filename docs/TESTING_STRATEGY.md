@@ -1,4 +1,4 @@
-# CareerPrepAI — Testing Strategy
+# HirePulseAI — Testing Strategy
 
 ## Backend (`backend/` — Jest)
 - **Unit & Service Tests:** `aiClient.test.js`, `interviewAI.test.js`, `careerIntelligence.service.test.js`, `copilot.service.test.js`, `communicationRound.service.test.js`, `interviewInsights.test.js`, `practiceAnswer.test.js`, `practiceCatalog.test.js`, `sessionEvaluationQueue.test.js`.

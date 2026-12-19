@@ -274,7 +274,7 @@ export default function ApplicationTrackerPage() {
         <MetricCard label="Total applications" value={STATUSES.reduce((sum, item) => sum + Number(summary[item.value] || 0), 0)} icon={Briefcase} />
         <MetricCard label="In progress" value={Number(summary.applied || 0) + Number(summary.assessment || 0) + Number(summary.interview || 0)} detail="Applied, assessment, or interview" icon={CalendarClock} tone="amber" />
         <MetricCard label="Due in 7 days" value={summary.dueSoon || 0} detail="Upcoming deadlines" icon={CalendarClock} tone="amber" />
-        <MetricCard label="Overdue" value={summary.overdue || 0} detail="Needs attention" icon={CalendarClock} tone="danger" />
+        <MetricCard label="Overdue" value={summary.overdue || 0} detail="Needs attention" icon={CalendarClock} tone="amber" />
         <MetricCard label="Follow-ups due" value={summary.followUpsDue || 0} detail="Saved reminder dates" icon={History} tone="brand" />
         <MetricCard label="Interviews" value={summary.interview || 0} icon={History} tone="green" />
       </div>

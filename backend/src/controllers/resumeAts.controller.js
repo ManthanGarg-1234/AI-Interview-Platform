@@ -153,19 +153,58 @@ exports.downloadAnalysisReport = async (req, res, next) => {
   if (!resume) return next(new AppError("Resume not found.", 404));
 
   const ats = resume.atsAnalysis || {};
+  const scoreDimensions = ats.dimensions || [];
+  const strengths = ats.strengths || [];
+  const weaknesses = ats.weaknesses || [];
+  const priorityActions = ats.priorityActions || [];
+  const matchedRequirements = ats.matchedRequirements || [];
+  const missingRequirements = ats.missingRequirements || [];
   const lines = [
-    `# HirePulse Resume Analysis Report`,
+    `# HirePulseAI Resume Analysis Report`,
     ``,
     `- **File:** ${resume.originalName}`,
     `- **Version:** ${resume.versionLabel || `v${resume.versionNumber || 1}`}`,
     `- **Target Role:** ${ats.targetRole || resume.targetRole || "General"}`,
-    `- **ATS Estimate:** ${ats.score ?? ats.atsScore ?? "Not scored yet"}/100`,
+    `- **Overall ATS Estimate:** ${ats.score ?? ats.atsScore ?? ats.overallScore ?? "Not scored yet"}/100`,
+    `- **Role Match:** ${ats.roleMatchScore ?? "Not available"}/100`,
+    `- **ATS Readability:** ${ats.atsReadabilityScore ?? "Not available"}/100`,
+    `- **Confidence:** ${ats.confidence || "not available"}`,
     `- **Generated At:** ${new Date().toISOString()}`,
     ``,
     `> Note: Keyword coverage estimates highlight text alignment and do not prove a candidate lacks a skill.`,
     ``,
     `## Summary`,
     ats.summary || "No ATS summary generated yet.",
+    ``,
+    `## Score Dimensions`,
+    ...(scoreDimensions.length
+      ? scoreDimensions.map((item) => `- **${item.label}:** ${item.score}/100 — ${item.summary}`)
+      : ["No score dimensions were recorded."]),
+    ``,
+    `## Best Points`,
+    ...(strengths.length
+      ? strengths.map((item) => `- **${item.title}:** ${item.detail}`)
+      : ["No strong points were recorded."]),
+    ``,
+    `## Weak Points`,
+    ...(weaknesses.length
+      ? weaknesses.map((item) => `- **${item.title}:** ${item.detail}`)
+      : ["No weak points were recorded."]),
+    ``,
+    `## Priority Improvement Plan`,
+    ...(priorityActions.length
+      ? priorityActions.map((item, idx) => `${idx + 1}. **${item.title}:** ${item.detail}`)
+      : ["No priority actions were recorded."]),
+    ``,
+    `## Evidence-Based Requirement Match`,
+    ...(matchedRequirements.length
+      ? matchedRequirements.map((item) => `- **${item.requirement}** (${item.priority}) — ${item.evidence || "Evidence found."}`)
+      : ["No matched requirements were recorded."]),
+    ``,
+    `## Missing Requirements`,
+    ...(missingRequirements.length
+      ? missingRequirements.map((item) => `- **${item.requirement}** (${item.priority}) — Add only if you genuinely have this experience.`)
+      : ["No missing requirements were recorded."]),
     ``,
     `## Matched Keywords`,
     (ats.matchedKeywords || ats.matchingSkills || []).join(", ") || "None recorded.",
@@ -177,6 +216,11 @@ exports.downloadAnalysisReport = async (req, res, next) => {
     ...(ats.bulletRewrites || []).map((b, idx) =>
       `${idx + 1}. **Original:** ${b.original}\n   **Improved:** ${b.rewritten}\n   **Rationale:** ${b.rationale}`
     ),
+    ``,
+    `## ATS Parsing Issues`,
+    ...(ats.atsIssues?.length
+      ? ats.atsIssues.map((issue) => `- ${issue}`)
+      : ["No parsing issues were recorded."]),
   ];
 
   res.setHeader("Content-Type", "text/markdown; charset=utf-8");

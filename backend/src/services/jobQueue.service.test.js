@@ -75,7 +75,7 @@ describe('jobQueue.service', () => {
         }),
         $inc: { attempts: 1 },
       }),
-      expect.objectContaining({ new: true }),
+      expect.objectContaining({ returnDocument: 'after' }),
     );
   });
 
@@ -109,7 +109,7 @@ describe('jobQueue.service', () => {
           leaseExpiresAt: null,
         }),
       }),
-      { new: true },
+      { returnDocument: 'after' },
     );
   });
 
@@ -142,7 +142,7 @@ describe('jobQueue.service', () => {
           leaseExpiresAt: null,
         }),
       }),
-      { new: true },
+      { returnDocument: 'after' },
     );
   });
 

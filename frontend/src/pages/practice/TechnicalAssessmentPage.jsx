@@ -98,9 +98,6 @@ export default function TechnicalAssessmentPage() {
   };
 
   const formatTimer = (sec) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
-  const selectedTopicCount = selectedTopics.length
-    ? selectedTopics.reduce((total, topic) => total + (configSubject?.topicCounts?.[topic] || 0), 0)
-    : (configSubject?.topics || []).reduce((total, topic) => total + (configSubject?.topicCounts?.[topic] || 0), 0);
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -140,11 +137,7 @@ export default function TechnicalAssessmentPage() {
             <label className="space-y-1">
               <span className="form-label">Question quantity</span>
               <select className="form-select" value={questionCount} onChange={(e) => setQuestionCount(Number(e.target.value))}>
-                {[4, 6, 8].map((count) => (
-                  <option key={count} value={count} disabled={selectedTopicCount < count}>
-                    {count} questions{selectedTopicCount < count ? ' — not enough selected topic questions' : ''}
-                  </option>
-                ))}
+                {[4, 6, 8].map((count) => <option key={count} value={count}>{count} questions</option>)}
               </select>
             </label>
           </div>
@@ -168,12 +161,14 @@ export default function TechnicalAssessmentPage() {
               ))}
             </div>
             <p className="text-xs text-slate-500">
-              {selectedTopics.length ? `${selectedTopics.length} topic(s) selected` : 'Questions will cover every topic in this subject.'}
+              {selectedTopics.length
+                ? `${selectedTopics.length} topic(s) selected. Fresh questions are generated when the static topic pool is too small.`
+                : 'Questions will cover every topic in this subject.'}
             </p>
           </fieldset>
 
           <div className="flex justify-end">
-            <button type="button" onClick={handleStart} disabled={selectedTopicCount < questionCount} className="btn-primary text-xs">
+            <button type="button" onClick={handleStart} className="btn-primary text-xs">
               <Play className="w-3.5 h-3.5" /> Start {questionCount}-question assessment
             </button>
           </div>

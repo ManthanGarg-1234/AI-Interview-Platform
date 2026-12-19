@@ -129,7 +129,7 @@ exports.markNotificationRead = async (req, res, next) => {
   const notification = await Notification.findOneAndUpdate(
     { _id: req.params.id, userId: req.user._id },
     { $set: { readAt: new Date() } },
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!notification) return next(new AppError('Notification not found.', 404));
   const unreadCount = typeof Notification.countDocuments === 'function'

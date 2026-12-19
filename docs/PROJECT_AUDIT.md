@@ -1,4 +1,4 @@
-# CareerPrepAI — Repository Audit (B00 Baseline)
+# HirePulseAI — Repository Audit (B00 Baseline)
 
 **Repository Path:** `c:\Users\hp\Downloads\AI-Interviewer-main`  
 **Audit Date:** 2026-12-07  
@@ -49,7 +49,7 @@
 ### 3.3 Missing Functionality
 - **P0.3 Unified Career Intelligence Engine:** No `SkillEvidence` or `ReadinessSnapshot` models, no centralized evidence aggregation service, no provenance/freshness tracking.
 - **P0.4 Placement Readiness Center:** `user.profile.readiness` is an unstructured `Mixed` field; no dedicated evidence-based Placement Readiness Center page or 6-pillar breakdown with missing-assessment handling.
-- **P0.5 AI Career Copilot:** No `CopilotConversation` model, no context-assembly service, no tool/action execution layer with confirmation, no Copilot UI.
+- **P0.5 Ask Pulse:** No `CopilotConversation` model, no context-assembly service, no tool/action execution layer with confirmation, no Ask Pulse UI.
 - **Notification System:** No `Notification` model or candidate notification center for follow-up reminders and upcoming interviews.
 
 ### 3.4 Security Vulnerabilities & Remediation (Addressed in B00)
@@ -71,7 +71,7 @@
 2. **B01 — Interview Engine 2.0**: Depends on B00. Extends `Interview`, `Session`, `ai.service.js`, `socket.js`, `NewInterviewPage`, `InterviewSessionPage`.
 3. **B02 — Evaluation Engine 2.0**: Depends on B01. Strict rubric schemas, STAR evaluation, model-answer comparison, confidence & insufficient-evidence handling.
 4. **B03 — Career Intelligence Engine & Placement Readiness Center**: Depends on B01–B02. Introduces `SkillEvidence`, `ReadinessSnapshot`, `SkillMastery`, `careerIntelligence.service.js`, and Readiness Center UI.
-5. **B04 — AI Career Copilot**: Depends on B03. Introduces `CopilotConversation`, context retrieval, controlled tools with confirmation, prompt-injection defense, and Copilot UI.
+5. **B04 — Ask Pulse**: Depends on B03. Introduces `CopilotConversation`, context retrieval, controlled tools with confirmation, prompt-injection defense, and Ask Pulse UI.
 6. **B05 — Resume Intelligence 2.0**: Depends on B03 (feeds `SkillEvidence`). Versioning, comparison, weak bullet rewrite, downloadable reports.
 7. **B06 — Adaptive Learning & DSA Tracker**: Depends on B03. Mastery tracking, mistake revision, Striver Sheet & DSA notes/hints/analytics (no code editor).
 8. **B07 — Job Tracker 2.0 & Communication Coach**: Depends on B03. `Notification` model, calendar view, status history, communication pace/filler analytics.

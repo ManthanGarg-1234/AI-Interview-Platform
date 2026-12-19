@@ -100,7 +100,7 @@ exports.updateTemplate = async (req, res, next) => {
   if (language !== undefined)         allowedFields.language         = language.trim();
 
   const updated = await InterviewTemplate.findByIdAndUpdate(req.params.id, allowedFields, {
-    new: true, runValidators: true,
+    returnDocument: 'after', runValidators: true,
   });
 
   res.status(200).json({ success: true, template: updated });

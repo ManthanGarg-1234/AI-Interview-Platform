@@ -146,7 +146,10 @@
    BASE RESET & TYPOGRAPHY
    ========================================================================== */
 *, *::before, *::after { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 5rem;
+}
 
 body {
   min-height: 100vh;
@@ -695,8 +698,51 @@ input, textarea, select { accent-color: var(--cp-primary); }
   opacity: 0.8;
 }
 
+.cp-personalization-flow article {
+  isolation: isolate;
+}
+
+.cp-landing-studio {
+  scroll-margin-top: 5rem;
+}
+
+.cp-faq-card[open] {
+  border-color: var(--cp-primary);
+}
+
+.cp-faq-card summary::-webkit-details-marker {
+  display: none;
+}
+
+.cp-mobile-sticky {
+  position: fixed;
+  right: 0.75rem;
+  bottom: max(0.75rem, env(safe-area-inset-bottom));
+  left: 0.75rem;
+  z-index: 50;
+  padding: 0.5rem;
+  border: 1px solid rgb(var(--cp-border));
+  border-radius: 0.875rem;
+  background: color-mix(in srgb, rgb(var(--cp-surface)) 92%, transparent);
+  box-shadow: var(--cp-shadow-lg);
+  backdrop-filter: blur(12px);
+}
+
 @media (min-width: 640px) {
   .cp-landing-visual { height: 290px; }
+}
+
+@media (min-width: 768px) {
+  .cp-personalization-flow article:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    top: 2.25rem;
+    right: -1rem;
+    z-index: -1;
+    width: 2rem;
+    height: 1px;
+    background: linear-gradient(90deg, var(--cp-primary), transparent);
+  }
 }
 
 .cp-brand-wordmark { color: var(--cp-primary); }
@@ -717,6 +763,58 @@ input, textarea, select { accent-color: var(--cp-primary); }
 
 .cp-nav-link,
 .cp-admin-nav-link { text-decoration: none; }
+
+.cp-sidebar-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.cp-sidebar-nav-section {
+  flex-shrink: 0;
+}
+
+.cp-sidebar-nav-item {
+  min-height: 2.5rem;
+  padding-top: 0.375rem;
+  padding-bottom: 0.375rem;
+}
+
+.cp-student-sidebar .cp-sidebar-nav {
+  overflow-y: hidden;
+}
+
+@media (max-height: 850px) and (min-width: 1024px) {
+  .cp-student-sidebar .cp-sidebar-nav {
+    gap: 0.5rem;
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+  }
+
+  .cp-student-sidebar .cp-sidebar-nav-section h2 {
+    margin-bottom: 0.25rem;
+  }
+
+  .cp-student-sidebar .cp-sidebar-nav-section > div {
+    gap: 0.125rem;
+  }
+
+  .cp-student-sidebar .cp-sidebar-nav-item {
+    min-height: 2rem;
+    padding-top: 0.25rem;
+    padding-bottom: 0.25rem;
+    font-size: 0.75rem;
+  }
+
+  .cp-student-sidebar .cp-sidebar-account {
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+  }
+
+  .cp-student-sidebar .cp-sidebar-account > div {
+    margin-bottom: 0.375rem;
+  }
+}
 
 .cp-nav-link-active,
 .cp-admin-nav-active {

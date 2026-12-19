@@ -1,4 +1,4 @@
-# CareerPrepAI — API Reference (Upgraded & New Endpoints)
+# HirePulseAI — API Reference (Upgraded & New Endpoints)
 
 All candidate endpoints require `Authorization: Bearer <accessToken>` and enforce `userId: req.user._id` ownership.
 
@@ -13,9 +13,9 @@ All candidate endpoints require `Authorization: Bearer <accessToken>` and enforc
 - `POST /api/career-intelligence/refresh` — Re-aggregates all `SkillEvidence` and creates a fresh `ReadinessSnapshot`.
 - `GET /api/career-intelligence/skills` — Returns normalized skill proficiencies with evidence provenance.
 
-## AI Career Copilot
+## Ask Pulse Career Assistant
 - `GET /api/copilot/suggestions` — Returns suggested prompts and candidate context summary.
-- `GET /api/copilot/conversations` — Lists candidate's Copilot threads.
+- `GET /api/copilot/conversations` — Lists candidate's Ask Pulse threads.
 - `GET /api/copilot/conversations/:id` — Retrieves a specific thread.
 - `POST /api/copilot/chat` — Sends a message (rate-limited: 25 req / 15 min) and returns grounded reply + optional `proposedTasks`.
 - `POST /api/copilot/conversations/:id/confirm-action` — Confirms or rejects pending learning plan tasks.

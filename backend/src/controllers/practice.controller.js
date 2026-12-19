@@ -594,7 +594,7 @@ exports.updateProgress = async (req, res, next) => {
       ...(update.status === "revision" ? { $inc: { mistakeCount: 1 } } : {}),
       $setOnInsert: { userId: req.user._id, questionId: question._id },
     },
-    { upsert: true, new: true, runValidators: true },
+    { upsert: true, returnDocument: 'after', runValidators: true },
   );
 
   // Adaptive Learning: update SkillMastery for topic
@@ -626,7 +626,7 @@ exports.updateProgress = async (req, res, next) => {
           mistakes: update.status === "revision" ? 1 : 0,
         },
       },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     ).catch(() => {});
   }
 
@@ -707,7 +707,7 @@ exports.submitAnswer = async (req, res, next) => {
       $inc: { attemptCount: 1 },
       $setOnInsert: { userId: req.user._id, questionId: question._id },
     },
-    { upsert: true, new: true, runValidators: true },
+    { upsert: true, returnDocument: 'after', runValidators: true },
   );
 
   const xpEarned = shouldAwardSolveXp
@@ -766,7 +766,7 @@ exports.revealAnswer = async (req, res, next) => {
       },
       $setOnInsert: { userId: req.user._id, questionId: question._id },
     },
-    { upsert: true, new: true, runValidators: true },
+    { upsert: true, returnDocument: 'after', runValidators: true },
   );
   res.json({
     success: true,
