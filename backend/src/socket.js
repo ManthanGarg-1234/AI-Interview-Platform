@@ -52,6 +52,16 @@ const extractHandshakeToken = (socket) => {
   if (typeof headerAuth === 'string' && headerAuth.startsWith('Bearer ')) {
     return headerAuth.slice(7).trim();
   }
+  const cookieHeader = socket.handshake?.headers?.cookie;
+  if (typeof cookieHeader === 'string') {
+    const accessCookie = cookieHeader
+      .split(';')
+      .map((part) => part.trim())
+      .find((part) => part.startsWith('candidate_access_token='));
+    if (accessCookie) {
+      return decodeURIComponent(accessCookie.slice('candidate_access_token='.length)).trim();
+    }
+  }
   return null;
 };
 

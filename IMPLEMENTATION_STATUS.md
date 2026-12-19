@@ -1,4 +1,4 @@
-# CareerPrepAI Implementation Status
+# HirePulseAI Implementation Status
 
 Last updated: 2026-12-03
 
@@ -32,7 +32,7 @@ These are baseline results, not comprehensive verification of all requested work
 
 | Feature | Status | Verified starting point / gap |
 |---|---|---|
-| AI Career Copilot | Not implemented | No candidate-aware copilot conversation API or screen found. |
+| Ask Pulse | Not implemented | No candidate-aware Ask Pulse conversation API or screen found. |
 | Job Description Match Explorer | Partially implemented | Dedicated `/job-match` view selects a parsed resume and reuses the existing ATS endpoint; no JD persistence or end-to-end roadmap flow found. |
 | Skill Gap Analyzer | Partially implemented | Dedicated `/skill-gaps` view exposes existing ATS keyword gaps; no unified proficiency/evidence/progress analyzer found. |
 | AI Communication Coach | Partially implemented | A Communication Skills Round exists; pronunciation, pace/filler analysis, and coach progress are not verified. |

@@ -60,6 +60,32 @@ describe('Socket.IO authentication, authorization, and live_answer controls', ()
     expect(socket.user).toEqual({ _id: 'user-1', role: 'candidate' });
   });
 
+  test('authenticates a candidate from the HttpOnly access cookie', async () => {
+    jwt.verify.mockReturnValue({ id: 'cookie-user', aud: 'candidate', iat: 100 });
+    User.findById.mockReturnValue({
+      select: jest.fn().mockResolvedValue({
+        _id: 'cookie-user',
+        role: 'candidate',
+        isActive: true,
+        isBanned: false,
+        changedPasswordAfter: () => false,
+      }),
+    });
+    const socket = {
+      handshake: {
+        auth: {},
+        headers: { cookie: 'other=value; candidate_access_token=cookie-token; theme=dark' },
+      },
+    };
+    const next = jest.fn();
+
+    await authenticateSocket(socket, next);
+
+    expect(jwt.verify).toHaveBeenCalledWith('cookie-token', process.env.JWT_SECRET, { ignoreExpiration: false });
+    expect(next).toHaveBeenCalledWith();
+    expect(socket.user).toEqual({ _id: 'cookie-user', role: 'candidate' });
+  });
+
   test('validates payload shape and rejects oversized answers', () => {
     expect(validateLiveAnswerPayload(null).error).toMatch(/Invalid/);
     const validId = new mongoose.Types.ObjectId().toString();

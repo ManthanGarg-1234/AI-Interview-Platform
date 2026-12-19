@@ -112,7 +112,7 @@ exports.updatePlan = async (req, res, next) => {
   if (isArchived !== undefined)     allowedFields.isArchived     = isArchived;
 
   const updated = await Plan.findByIdAndUpdate(req.params.id, allowedFields, {
-    new: true, runValidators: true,
+    returnDocument: 'after', runValidators: true,
   });
 
   res.status(200).json({ success: true, plan: updated });

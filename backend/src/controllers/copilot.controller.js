@@ -109,7 +109,7 @@ exports.sendMessage = async (req, res, next) => {
       reply: conversation.messages[conversation.messages.length - 1],
     });
   } catch (err) {
-    return next(new AppError(err.message || 'Career Copilot is temporarily unavailable.', 503));
+    return next(new AppError(err.message || 'Ask Pulse is temporarily unavailable.', 503));
   }
 };
 

@@ -191,7 +191,7 @@ units:
     shared_refs: []
   - name: copilot
     trigger: api
-    trigger_detail: "Career Copilot suggestions, conversations, chat and confirmed actions under /api/copilot"
+    trigger_detail: "Ask Pulse suggestions, conversations, chat and confirmed actions under /api/copilot"
     source_anchors:
       - path: backend/src/routes/copilot.routes.js
         line: 19

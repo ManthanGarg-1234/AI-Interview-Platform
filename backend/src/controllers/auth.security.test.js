@@ -34,7 +34,11 @@ describe('Auth hardening, upload validation, and AI provider resilience', () => 
     User.findOne.mockResolvedValue(null);
     User.create.mockImplementation(async (doc) => ({ _id: 'u1', ...doc }));
     const req = { body: { name: 'Tester', email: 'aftab@admin.com', password: 'Password1' } };
-    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+    const res = {
+      status: jest.fn().mockReturnThis(),
+      json: jest.fn(),
+      cookie: jest.fn(),
+    };
 
     await register(req, res, jest.fn());
 

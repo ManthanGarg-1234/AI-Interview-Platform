@@ -1,4 +1,4 @@
-# CareerPrepAI Warm Amber UI Redesign
+# HirePulseAI Warm Amber UI Redesign
 
 ## Design direction
 
@@ -8,7 +8,7 @@ Warm Amber: Warm Cream `#F7F1E8`, Soft Sand `#E8DCCB`, Amber `#D99A32`, Terracot
 
 - The application is a React/Vite SPA with public, guest, candidate, and administrator route groups in `frontend/src/App.jsx`.
 - `frontend/src/index.css` already centralizes light/dark CSS variables and common controls, but those tokens currently implement the previous Ivory/Midnight Blue/Electric Blue palette. Tailwind `brand` shades, auth accents, chart values, and some legacy page classes also contain blue/green/indigo colors.
-- Theme preference already persists as `careerprep-theme`; the admin `admin-dark-mode` value is only a legacy fallback. Theme switching is shared through `AppContext` and `ThemeToggle`.
+- Theme preference persists as `hirepulseai-theme`; legacy `hirepulse-theme` and `careerprep-theme` values remain readable for migration. Theme switching is shared through `AppContext` and `ThemeToggle`.
 - Manrope, DM Sans, and JetBrains Mono are already loaded and used. Shared `Button`, `Card`, `MetricCard`, `PageHeader`, status, empty/error, progress, loading, and dialog primitives exist in `components/ui`.
 - The prior implementation completed the shared theme foundation using the now-superseded Ivory/Blue palette, candidate-owned Job Application Tracker, dashboard application activity, and dedicated `/job-match` and `/skill-gaps` entry points. Those features and their data flows must be preserved while restyling.
 - The worktree contains earlier changes and deletions. Redesign work must be additive and scoped; no cleanup or rollback of unrelated files.
@@ -51,7 +51,7 @@ Warm Amber: Warm Cream `#F7F1E8`, Soft Sand `#E8DCCB`, Amber `#D99A32`, Terracot
 
 ### Requested screens with no dedicated current route
 
-Forgot/reset password, resume builder, AI Career Copilot, standalone learning dashboard, standalone flashcards/revision, standalone communication coach, company preparation, GitHub/portfolio analyzer, and a dedicated Placement Readiness Center are not separate screens in the current route tree. Some related functionality is embedded in the dashboard/profile. Do not fabricate these capabilities as part of a visual redesign; track them as product work separately.
+Forgot/reset password, resume builder, Ask Pulse, standalone learning dashboard, standalone flashcards/revision, standalone communication coach, company preparation, GitHub/portfolio analyzer, and a dedicated Placement Readiness Center are not separate screens in the current route tree. Some related functionality is embedded in the dashboard/profile. Do not fabricate these capabilities as part of a visual redesign; track them as product work separately.
 
 ## Batch plan
 

@@ -13,7 +13,7 @@
 - **B02 – Candidate Portal Intelligence**
   - DOCX parsing support (`mammoth` or lightweight XML/zip extractor without heavy bloat) + structured resume section extraction & error recovery.
   - AI Interview Engine: rubric breakdown, provider fallback, prompt/model version tracking.
-  - Career Readiness & Career Copilot 2.0: deeper cross-module context, weekly plan generation, score-change explanations.
+  - Career Readiness & Ask Pulse 2.0: deeper cross-module context, weekly plan generation, score-change explanations.
   - Job Matching & Applications: resume linking, follow-up reminders, interview prep links.
   - Unified Candidate Dashboard integration.
 - **B03 – Complete Admin Portal Upgrade**

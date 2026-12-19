@@ -399,7 +399,7 @@ exports.updateUser = async (req, res, next) => {
   }
 
   const user = await User.findByIdAndUpdate(req.params.id, allowedFields, {
-    new: true, runValidators: true,
+    returnDocument: 'after', runValidators: true,
   });
 
   await recordAuditEvent({

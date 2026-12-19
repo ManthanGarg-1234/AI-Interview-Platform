@@ -3,11 +3,19 @@ const axios = require('axios');
 const User = require('../models/User.model');
 const AppError = require('../utils/AppError');
 const logger = require('../config/logger');
-const { sendTokenResponse } = require('../utils/jwt.utils');
+const { sendTokenResponse, setAuthCookies, clearAuthCookies } = require('../utils/jwt.utils');
 const { issueSessionTokens, rotateRefreshToken, revokeRefreshToken } = require('../services/tokenSession.service');
 const { recordAuditEvent } = require('../services/audit.service');
 
 const getGoogleRedirectUri = () => process.env.GOOGLE_REDIRECT_URI || 'http://localhost:5000/api/auth/google/callback';
+
+const getCookie = (req, name) => {
+  const match = String(req.headers.cookie || '')
+    .split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(`${name}=`));
+  return match ? decodeURIComponent(match.slice(name.length + 1)) : null;
+};
 
 exports.googleAuth = (req, res) => {
   if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
@@ -91,9 +99,8 @@ exports.googleCallback = async (req, res) => {
 
     user.lastLogin = new Date();
     const tokens = await issueSessionTokens(user, 'candidate');
-    return res.redirect(
-      `${clientUrl}/auth/callback#accessToken=${encodeURIComponent(tokens.accessToken)}&refreshToken=${encodeURIComponent(tokens.refreshToken)}`,
-    );
+    setAuthCookies(res, tokens);
+    return res.redirect(`${clientUrl}/auth/callback`);
   } catch (error) {
     logger.warn(`Google OAuth callback failed: ${error.message}`);
     return res.redirect(`${clientUrl}/register?googleError=failed`);
@@ -157,10 +164,11 @@ exports.login = async (req, res, next) => {
 
 // ─── POST /api/auth/refresh ────────────────────────────────────────
 exports.refreshToken = async (req, res, next) => {
-  const { refreshToken } = req.body;
+  const refreshToken = req.body?.refreshToken || getCookie(req, 'candidate_refresh_token');
 
   try {
     const { accessToken, refreshToken: nextRefreshToken } = await rotateRefreshToken(refreshToken, 'candidate', req);
+    setAuthCookies(res, { accessToken, refreshToken: nextRefreshToken });
     res.status(200).json({ success: true, accessToken, refreshToken: nextRefreshToken });
   } catch (err) {
     return next(err);
@@ -175,6 +183,8 @@ exports.getMe = async (req, res) => {
 
 // ─── POST /api/auth/logout ────────────────────────────────────────
 exports.logout = async (req, res) => {
-  await revokeRefreshToken(req.user?._id, req.body?.refreshToken, 'candidate', { revokeFamily: true });
+  const refreshToken = req.body?.refreshToken || getCookie(req, 'candidate_refresh_token');
+  await revokeRefreshToken(req.user?._id, refreshToken, 'candidate', { revokeFamily: true });
+  clearAuthCookies(res);
   res.status(200).json({ success: true, message: 'Logged out successfully.' });
 };

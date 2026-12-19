@@ -111,6 +111,7 @@ describe('Health, liveness, and readiness endpoints', () => {
     expect(res.status).toBe(200);
     expect(res.body.status).toBe('alive');
     expect(res.headers['x-request-id']).toBeTruthy();
+    expect(res.headers['cross-origin-resource-policy']).toBe('cross-origin');
   });
 
   test('/api/health/ready and /api/health return 503 when MongoDB is disconnected', async () => {
@@ -141,5 +142,20 @@ describe('Health, liveness, and readiness endpoints', () => {
     const res = await httpMocks.run(app, 'GET', '/api/health/ready');
     expect(res.status).toBe(503);
     expect(res.body.services.redis).toBe('disconnected');
+  });
+
+  test('/api/auth/refresh accepts the HttpOnly refresh cookie without a request-body token', async () => {
+    const previousRefreshSecret = process.env.JWT_REFRESH_SECRET;
+    process.env.JWT_REFRESH_SECRET = 'test-refresh-secret-for-cookie-validation';
+    try {
+      const res = await httpMocks.run(app, 'POST', '/api/auth/refresh', {
+        headers: { cookie: 'candidate_refresh_token=invalid-refresh-token' },
+      });
+      expect(res.status).toBe(401);
+      expect(res.body.message).toMatch(/expired|invalid/i);
+    } finally {
+      if (previousRefreshSecret === undefined) delete process.env.JWT_REFRESH_SECRET;
+      else process.env.JWT_REFRESH_SECRET = previousRefreshSecret;
+    }
   });
 });

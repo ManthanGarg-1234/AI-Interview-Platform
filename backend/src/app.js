@@ -15,6 +15,7 @@ const compression = require('compression');
 const { isDBReady } = require('./config/db');
 const { isReady: isRedisReady, isRedisEnabled, isRedisRequired } = require('./config/redis');
 const { getAiMetrics } = require('./services/aiClient');
+const { recordRequest, getRequestMetrics } = require('./services/observability.service');
 const errorHandler = require('./middleware/errorHandler');
 
 // Route Imports
@@ -51,8 +52,21 @@ app.use((req, res, next) => {
   next();
 });
 
+app.use((req, res, next) => {
+  const startedAt = process.hrtime.bigint();
+  res.once('finish', () => {
+    const durationMs = Number(process.hrtime.bigint() - startedAt) / 1e6;
+    recordRequest({ statusCode: res.statusCode, durationMs: Math.round(durationMs) });
+  });
+  next();
+});
+
 // ─── Security Headers ─────────────────────────────────────────────
-app.use(helmet());
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+  }),
+);
 
 // ─── Gzip Compression ─────────────────────────────────────────────
 app.use(
@@ -139,6 +153,7 @@ const buildReadinessPayload = () => {
         redis: !redisEnabled ? 'disabled' : redisReady ? 'connected' : 'disconnected',
         aiProvider: getAiMetrics().configured ? 'configured' : 'unconfigured',
       },
+      observability: getRequestMetrics(),
       timestamp: new Date().toISOString(),
     },
   };

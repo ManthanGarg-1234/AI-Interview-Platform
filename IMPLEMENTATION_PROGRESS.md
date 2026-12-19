@@ -30,7 +30,7 @@
 - **Implemented**:
   - Added pure-Node DOCX text extraction alongside PDF extraction (`backend/src/utils/documentExtractor.js`, `resume.controller.js`) with unit tests (`documentExtractor.test.js`).
   - Added readiness `scoreChange` and per-pillar delta explanation comparing snapshots in `careerIntelligence.service.js`.
-  - Added deterministic context-grounded fallback in `copilot.service.js` so Career Copilot produces actionable next steps and weekly plans even when AI provider is unavailable.
+  - Added deterministic context-grounded fallback in `copilot.service.js` so Ask Pulse produces actionable next steps and weekly plans even when AI provider is unavailable.
 - **Tests**: Backend 22/22 suites passing.
 
 ## B03 – Complete Admin Portal Upgrade

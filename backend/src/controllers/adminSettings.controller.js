@@ -19,7 +19,7 @@ const getOrCreateSettings = async () => {
   if (!settings) {
     settings = await SystemSetting.create({
       general: {
-        appName: 'HirePulse',
+        appName: 'HirePulseAI',
         logo: '',
         theme: 'dark',
         maintenanceMode: false,

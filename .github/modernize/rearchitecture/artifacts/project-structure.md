@@ -82,7 +82,7 @@ These are source-file counts, not counts of screens, endpoints, or business capa
 5. **Practice and learning:** catalog-based DSA, Core CS, SQL, fundamentals, aptitude, reasoning and verbal practice; question filtering; answer/reveal/hint flows; progress, bookmarks, notes, analytics, XP and spaced-repetition queues.
 6. **Technical assessments:** timed quizzes across DBMS, Operating Systems, Computer Networks, OOP, SQL and System Design, with history, scoring and weak-topic results.
 7. **Career intelligence/readiness:** six evidence pillars (DSA, technical interview, Core CS, resume, communication and role alignment), readiness history, evidence provenance, weaknesses, skill gaps and recommended actions.
-8. **Career Copilot and preparation plans:** candidate-context-grounded conversations and suggested prompts; proposed learning-plan changes require explicit confirmation before application.
+8. **Ask Pulse and preparation plans:** candidate-context-grounded conversations and suggested prompts; proposed learning-plan changes require explicit confirmation before application.
 9. **Communication and negotiation practice:** communication-round prompts/submissions/history, plus salary-negotiation conversation turns and evaluation.
 10. **Job application tracking:** candidate-owned applications, status changes, calendar events, scheduled interview rounds, reminders, resume/session links and notifications.
 11. **Gamification and sharing:** XP, levels, streaks, badges, leaderboard, and tokenized public session reports with owner-controlled share creation/revocation.

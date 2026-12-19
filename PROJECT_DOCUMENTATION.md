@@ -135,7 +135,7 @@ Typical frontend configuration:
 
 ```env
 VITE_API_URL=/api
-VITE_APP_NAME=AI Interviewer
+VITE_APP_NAME=HirePulseAI
 ```
 
 ### Start in development

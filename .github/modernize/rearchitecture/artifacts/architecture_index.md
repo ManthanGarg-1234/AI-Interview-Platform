@@ -66,7 +66,7 @@ Before marking a unit complete, report: artifacts read; implemented behavior ite
 | `communication` | Communication round API |
 | `salary-negotiation` | Negotiation practice API |
 | `career-intelligence` | Readiness and skills API |
-| `copilot` | Career Copilot API |
+| `copilot` | Ask Pulse API |
 | `notifications` | Notification inbox API |
 | `assessments` | Timed technical assessment API |
 | `realtime-interview` | Authenticated Socket.IO interview events |

@@ -3,6 +3,7 @@ const TechnicalAssessment = require('../models/TechnicalAssessment.model');
 const SkillMastery = require('../models/SkillMastery.model');
 const AppError = require('../utils/AppError');
 const { SUBJECTS, QUESTION_BANK, selectQuestions } = require('../services/assessmentBank.service');
+const { generateAssessmentQuestions } = require('../services/assessmentGeneration.service');
 const { awardActivity } = require('../services/gamification.service');
 
 exports.getSubjects = async (req, res) => {
@@ -61,17 +62,19 @@ exports.startAssessment = async (req, res, next) => {
     return next(new AppError('Topics must be an array of topic names.', 400));
   }
 
-  const selected = selectQuestions({
+  let selected = selectQuestions({
     subject,
     difficulty,
     topics,
     count: Number(questionCount),
   });
-  if (!selected.length) {
-    return next(new AppError('No assessment questions available for this subject.', 404));
-  }
   if (selected.length < Number(questionCount)) {
-    return next(new AppError('Not enough questions are available for the selected topics.', 400));
+    selected = await generateAssessmentQuestions({
+      subject,
+      difficulty,
+      topics,
+      count: Number(questionCount),
+    });
   }
 
   const resolvedDuration = durationMinutes

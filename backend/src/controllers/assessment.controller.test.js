@@ -5,9 +5,13 @@ jest.mock('../models/TechnicalAssessment.model', () => ({
 }));
 jest.mock('../models/SkillMastery.model', () => ({ findOneAndUpdate: jest.fn().mockResolvedValue({}) }));
 jest.mock('../services/gamification.service', () => ({ awardActivity: jest.fn().mockResolvedValue({ xpEarned: 40 }) }));
+jest.mock('../services/assessmentGeneration.service', () => ({
+  generateAssessmentQuestions: jest.fn(),
+}));
 
 const TechnicalAssessment = require('../models/TechnicalAssessment.model');
 const SkillMastery = require('../models/SkillMastery.model');
+const { generateAssessmentQuestions } = require('../services/assessmentGeneration.service');
 const { startAssessment, submitAssessment } = require('./assessment.controller');
 
 describe('assessment.controller B08', () => {
@@ -77,5 +81,32 @@ describe('assessment.controller B08', () => {
     expect(assessmentDoc.weakTopics).toEqual(['Window Functions']);
     expect(SkillMastery.findOneAndUpdate).toHaveBeenCalled();
     expect(res.status).toHaveBeenCalledWith(200);
+  });
+
+  test('uses AI generation when a selected topic has fewer questions than requested', async () => {
+    generateAssessmentQuestions.mockResolvedValue([
+      { questionText: 'Generated DBMS question 1', topic: 'Constraints', difficulty: 'Beginner', options: ['A', 'B', 'C', 'D'], correctIndex: 0, explanation: 'A is correct for this generated constraint question.' },
+      { questionText: 'Generated DBMS question 2', topic: 'Constraints', difficulty: 'Beginner', options: ['A', 'B', 'C', 'D'], correctIndex: 1, explanation: 'B is correct for this generated constraint question.' },
+      { questionText: 'Generated DBMS question 3', topic: 'Constraints', difficulty: 'Beginner', options: ['A', 'B', 'C', 'D'], correctIndex: 2, explanation: 'C is correct for this generated constraint question.' },
+      { questionText: 'Generated DBMS question 4', topic: 'Constraints', difficulty: 'Beginner', options: ['A', 'B', 'C', 'D'], correctIndex: 3, explanation: 'D is correct for this generated constraint question.' },
+    ]);
+    TechnicalAssessment.create.mockImplementation(async (doc) => ({ _id: 'assess-ai', ...doc }));
+
+    const req = {
+      user: { _id: 'user-1' },
+      body: { subject: 'DBMS', difficulty: 'Beginner', topics: ['Constraints'], questionCount: 4 },
+    };
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+
+    await startAssessment(req, res, jest.fn());
+
+    expect(generateAssessmentQuestions).toHaveBeenCalledWith({
+      subject: 'DBMS',
+      difficulty: 'Beginner',
+      topics: ['Constraints'],
+      count: 4,
+    });
+    expect(res.status).toHaveBeenCalledWith(201);
+    expect(res.json.mock.calls[0][0].assessment.questions).toHaveLength(4);
   });
 });
