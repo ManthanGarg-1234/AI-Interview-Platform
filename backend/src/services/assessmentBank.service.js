@@ -7,7 +7,7 @@ const SUBJECTS = [
   'System Design',
 ];
 
-const QUESTION_BANK = {
+const BASE_QUESTION_BANK = {
   DBMS: [
     {
       questionText: 'Which ACID property guarantees that a committed transaction persists even after a power failure?',
@@ -289,10 +289,69 @@ const QUESTION_BANK = {
   ],
 };
 
-function selectQuestions({ subject, difficulty = 'Intermediate', count = 4 }) {
-  const pool = QUESTION_BANK[subject] || [];
-  const matching = pool.filter((q) => q.difficulty === difficulty);
-  const rest = pool.filter((q) => q.difficulty !== difficulty);
+const QUESTION_BANK_EXTENSIONS = {
+  DBMS: [
+    { questionText: 'Which database constraint prevents duplicate values in a column?', topic: 'Constraints', difficulty: 'Beginner', options: ['CHECK', 'UNIQUE', 'FOREIGN KEY', 'DEFAULT'], correctIndex: 1, explanation: 'UNIQUE ensures that no two rows contain the same value for the constrained column.' },
+    { questionText: 'What is the purpose of a database view?', topic: 'Views', difficulty: 'Beginner', options: ['Store a physical copy of every row', 'Expose a saved query as a virtual table', 'Encrypt all table data', 'Replace the query optimizer'], correctIndex: 1, explanation: 'A view is a named query that presents a virtual table without duplicating the underlying data.' },
+    { questionText: 'Which lock mode permits concurrent readers but blocks writers?', topic: 'Concurrency & Isolation', difficulty: 'Intermediate', options: ['Shared lock', 'Exclusive lock', 'Intent-none lock', 'Schema lock'], correctIndex: 0, explanation: 'Shared locks allow concurrent reads while preventing incompatible write locks.' },
+    { questionText: 'What is the primary goal of write-ahead logging?', topic: 'Recovery', difficulty: 'Advanced', options: ['Reduce table size', 'Record changes before data pages are flushed for crash recovery', 'Avoid all locks', 'Normalize every relation'], correctIndex: 1, explanation: 'Write-ahead logging records redo/undo information before data pages are written, enabling reliable crash recovery.' },
+  ],
+  'Operating Systems': [
+    { questionText: 'Which scheduling algorithm can cause starvation for long jobs?', topic: 'CPU Scheduling', difficulty: 'Beginner', options: ['Round Robin', 'Shortest Job First', 'FCFS', 'Priority scheduling'], correctIndex: 3, explanation: 'Strict priority scheduling can indefinitely postpone low-priority jobs when higher-priority work keeps arriving.' },
+    { questionText: 'What is a semaphore used for?', topic: 'Synchronization', difficulty: 'Beginner', options: ['Compress process memory', 'Coordinate access to shared resources', 'Allocate disk blocks', 'Translate virtual addresses'], correctIndex: 1, explanation: 'Semaphores provide synchronization primitives for mutual exclusion and condition coordination.' },
+    { questionText: 'Which page replacement policy is optimal but impossible to implement exactly in practice?', topic: 'Paging & Thrashing', difficulty: 'Intermediate', options: ['FIFO', 'LRU', 'Optimal (Belady)', 'Clock'], correctIndex: 2, explanation: 'The Optimal policy evicts the page needed furthest in the future, but this requires knowledge of future accesses.' },
+    { questionText: 'What does a copy-on-write fork optimize?', topic: 'Processes & Threads', difficulty: 'Advanced', options: ['Network packet routing', 'Avoid copying address space until a process writes', 'Eliminate context switches', 'Increase disk cache size'], correctIndex: 1, explanation: 'Copy-on-write shares pages after fork and copies only pages that a process modifies.' },
+  ],
+  'Computer Networks': [
+    { questionText: 'Which protocol resolves an IP address to a MAC address on a local network?', topic: 'ARP', difficulty: 'Beginner', options: ['ARP', 'DNS', 'DHCP', 'ICMP'], correctIndex: 0, explanation: 'ARP maps an IPv4 address to the corresponding link-layer MAC address.' },
+    { questionText: 'What is the purpose of DHCP?', topic: 'Addressing', difficulty: 'Beginner', options: ['Assign network configuration dynamically', 'Encrypt application traffic', 'Resolve domain names', 'Route packets between autonomous systems'], correctIndex: 0, explanation: 'DHCP dynamically assigns addresses, subnet masks, gateways, and DNS configuration.' },
+    { questionText: 'Which TCP feature helps a sender adapt to network congestion?', topic: 'TCP Flow & Congestion Control', difficulty: 'Intermediate', options: ['Congestion window', 'ARP cache', 'DNS TTL', 'MAC flooding'], correctIndex: 0, explanation: 'TCP congestion control adjusts the congestion window based on packet loss and acknowledgements.' },
+    { questionText: 'What is a key benefit of QUIC over TCP for web traffic?', topic: 'Transport Protocols', difficulty: 'Advanced', options: ['No encryption', 'Independent stream loss recovery without head-of-line blocking', 'Layer 2 forwarding', 'A fixed IP address'], correctIndex: 1, explanation: 'QUIC multiplexes streams over UDP and isolates packet loss so one stream does not block unrelated streams.' },
+  ],
+  OOP: [
+    { questionText: 'Which OOP concept hides internal state and exposes behavior through a public interface?', topic: 'Encapsulation', difficulty: 'Beginner', options: ['Abstraction', 'Encapsulation', 'Inheritance', 'Overloading'], correctIndex: 1, explanation: 'Encapsulation keeps data and implementation details private while exposing controlled operations.' },
+    { questionText: 'What is method overloading?', topic: 'Polymorphism', difficulty: 'Beginner', options: ['Multiple methods with the same name and different parameters', 'A method calling itself', 'Replacing a base method at runtime', 'A private helper method'], correctIndex: 0, explanation: 'Overloading defines multiple methods with the same name but different parameter signatures.' },
+    { questionText: 'Which principle favors programming to interfaces rather than concrete classes?', topic: 'SOLID Principles', difficulty: 'Intermediate', options: ['Dependency Inversion', 'Single Responsibility', 'Open/Closed', 'Interface Segregation'], correctIndex: 0, explanation: 'Dependency Inversion encourages high-level modules to depend on abstractions instead of implementations.' },
+    { questionText: 'Which pattern is best for adding behavior without changing an object class?', topic: 'Design Patterns', difficulty: 'Advanced', options: ['Decorator', 'Singleton', 'Builder', 'Template Method'], correctIndex: 0, explanation: 'Decorator wraps an object and adds responsibilities dynamically while preserving its interface.' },
+  ],
+  SQL: [
+    { questionText: 'Which join returns only rows that have matches in both tables?', topic: 'Joins', difficulty: 'Beginner', options: ['INNER JOIN', 'LEFT JOIN', 'RIGHT JOIN', 'FULL OUTER JOIN'], correctIndex: 0, explanation: 'INNER JOIN returns rows for which the join predicate matches in both tables.' },
+    { questionText: 'Which clause sorts query results?', topic: 'Query Basics', difficulty: 'Beginner', options: ['ORDER BY', 'GROUP BY', 'HAVING', 'LIMIT'], correctIndex: 0, explanation: 'ORDER BY controls the ordering of rows in the final result.' },
+    { questionText: 'What does an index primarily optimize?', topic: 'Query Optimization', difficulty: 'Intermediate', options: ['Data type validation', 'Lookup and range scan speed', 'Storage encryption', 'Transaction rollback'], correctIndex: 1, explanation: 'Indexes provide faster lookup and ordered range scans at the cost of additional storage and write overhead.' },
+    { questionText: 'Why might a query with OR predicates fail to use one composite index efficiently?', topic: 'Query Optimization', difficulty: 'Advanced', options: ['The database always scans all rows', 'Each OR branch may require a separate access path', 'OR is invalid SQL', 'Indexes only work with GROUP BY'], correctIndex: 1, explanation: 'OR predicates can force separate index probes or a broad scan unless the optimizer can combine access paths.' },
+  ],
+  'System Design': [
+    { questionText: 'What is the main purpose of a load balancer?', topic: 'Load Balancing', difficulty: 'Beginner', options: ['Distribute traffic across healthy instances', 'Store every database row', 'Compile application code', 'Replace DNS'], correctIndex: 0, explanation: 'A load balancer spreads requests across available service instances and removes unhealthy targets.' },
+    { questionText: 'Which approach reduces database load by storing frequently accessed responses?', topic: 'Caching Strategies', difficulty: 'Beginner', options: ['Caching', 'Normalization', 'Vertical partitioning', 'Full-table scan'], correctIndex: 0, explanation: 'Caching keeps frequently requested values close to the caller and avoids repeated expensive database reads.' },
+    { questionText: 'What is a key advantage of database sharding?', topic: 'Sharding & Consistent Hashing', difficulty: 'Intermediate', options: ['It always guarantees ACID across shards', 'It distributes data and write load across multiple nodes', 'It removes network latency', 'It prevents all failures'], correctIndex: 1, explanation: 'Sharding partitions data across nodes, allowing write and storage load to scale horizontally.' },
+    { questionText: 'What should a system use for exactly-once processing semantics?', topic: 'Asynchronous Processing', difficulty: 'Advanced', options: ['Retries alone', 'Idempotency keys and transactional outbox/inbox patterns', 'A larger cache', 'A single oversized server'], correctIndex: 1, explanation: 'Exactly-once behavior is typically achieved with idempotency and transactional state transitions rather than retries alone.' },
+  ],
+};
+
+const QUESTION_BANK = Object.fromEntries(
+  Object.keys(BASE_QUESTION_BANK).map((subject) => [
+    subject,
+    [...BASE_QUESTION_BANK[subject], ...(QUESTION_BANK_EXTENSIONS[subject] || [])],
+  ]),
+);
+
+function shuffle(items) {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function selectQuestions({ subject, difficulty = 'Intermediate', topics = [], count = 4 }) {
+  let pool = QUESTION_BANK[subject] || [];
+  if (Array.isArray(topics) && topics.length) {
+    const topicSet = new Set(topics);
+    pool = pool.filter((q) => topicSet.has(q.topic));
+  }
+  const matching = shuffle(pool.filter((q) => q.difficulty === difficulty));
+  const rest = shuffle(pool.filter((q) => q.difficulty !== difficulty));
   return [...matching, ...rest].slice(0, Math.min(count, pool.length));
 }
 

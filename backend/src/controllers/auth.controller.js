@@ -85,7 +85,7 @@ exports.googleCallback = async (req, res) => {
       });
     }
 
-    if (user.deletedAt || !user.isActive || user.isBanned) {
+    if (user.deletedAt || !user.isActive || user.isBanned || user.role !== 'candidate') {
       return res.redirect(`${clientUrl}/register?googleError=inactive`);
     }
 
@@ -143,6 +143,10 @@ exports.login = async (req, res, next) => {
 
   if (user.isBanned) {
     return next(new AppError('Your account has been banned due to violation of terms.', 403));
+  }
+
+  if (user.role !== 'candidate') {
+    return next(new AppError('This account belongs to the admin portal. Please use admin login.', 403));
   }
 
   user.lastLogin = new Date();

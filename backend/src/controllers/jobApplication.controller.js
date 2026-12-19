@@ -141,16 +141,37 @@ exports.getApplications = async (req, res, next) => {
     filter.$or = [{ companyName: literal }, { jobTitle: literal }, { location: literal }];
   }
 
-  const [applications, total, statusCounts] = await Promise.all([
+  const now = new Date();
+  const soon = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+  const activeStatuses = ['saved', 'applied', 'assessment', 'interview'];
+  const [applications, total, statusCounts, dueSoon, overdue, followUpsDue] = await Promise.all([
     JobApplication.find(filter).sort(sort).skip((page - 1) * limit).limit(limit),
     JobApplication.countDocuments(filter),
     JobApplication.aggregate([
       { $match: { userId: req.user._id } },
       { $group: { _id: '$status', count: { $sum: 1 } } },
     ]),
+    JobApplication.countDocuments({
+      userId: req.user._id,
+      status: { $in: activeStatuses },
+      deadline: { $gte: now, $lte: soon },
+    }),
+    JobApplication.countDocuments({
+      userId: req.user._id,
+      status: { $in: activeStatuses },
+      deadline: { $lt: now },
+    }),
+    JobApplication.countDocuments({
+      userId: req.user._id,
+      status: { $in: activeStatuses },
+      reminderAt: { $lte: now },
+    }),
   ]);
   const summary = Object.fromEntries(STATUSES.map((item) => [item, 0]));
   for (const row of statusCounts) summary[row._id] = row.count;
+  summary.dueSoon = dueSoon;
+  summary.overdue = overdue;
+  summary.followUpsDue = followUpsDue;
 
   res.json({
     success: true,

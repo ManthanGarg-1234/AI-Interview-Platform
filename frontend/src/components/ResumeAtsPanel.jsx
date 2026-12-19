@@ -10,7 +10,7 @@ export default function ResumeAtsPanel({ resumeId, defaultRole = '', mode = 'mat
   const [error, setError] = useState('');
 
   async function handleAnalyze(e) {
-    e.preventDefault();
+    e?.preventDefault?.();
     setError('');
     if (jobDescription.trim().length < 50) {
       setError('Please provide a job description with at least 50 characters.');
@@ -84,9 +84,16 @@ export default function ResumeAtsPanel({ resumeId, defaultRole = '', mode = 'mat
           className="form-textarea text-sm"
         />
         <p className="text-xs text-ink-muted">{jobDescription.length}/5,000 characters</p>
-        {error && <p role="alert" className="text-xs font-medium text-[var(--cp-danger-ink)]">{error}</p>}
+        {error && (
+          <div role="alert" className="space-y-2">
+            <p className="text-xs font-medium text-[var(--cp-danger-ink)]">{error}</p>
+            <button type="button" className="btn-secondary !min-h-8 !px-3 text-xs" onClick={() => handleAnalyze()}>
+              Retry analysis
+            </button>
+          </div>
+        )}
         <button type="submit" disabled={loading || jobDescription.trim().length < 50} className="btn-primary text-xs">
-          {loading ? 'Analyzing Role Match…' : 'Analyze Resume Match'}
+          {loading ? 'Finding resume gaps…' : 'Find my resume gaps'}
         </button>
       </form>
 

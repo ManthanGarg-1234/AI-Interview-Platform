@@ -15,6 +15,30 @@ function getPreviousIstDayKey(dayKey) {
 
 const BADGE_RULES = [
   {
+    id: "INTERVIEW_BASELINE",
+    name: "Interview Baseline",
+    description: "Completed your first full mock interview",
+    check: (_u, source) => source === "interview_session",
+  },
+  {
+    id: "PRACTICE_SOLVER",
+    name: "Practice Solver",
+    description: "Solved a coding or objective practice question",
+    check: (_u, source) => ["practice_solve", "practice_objective_solve"].includes(source),
+  },
+  {
+    id: "ASSESSMENT_COMPLETE",
+    name: "Knowledge Check",
+    description: "Completed a timed technical assessment",
+    check: (_u, source) => source === "technical_assessment",
+  },
+  {
+    id: "COMMUNICATION_COACH",
+    name: "Communication Coach",
+    description: "Completed a communication practice round",
+    check: (_u, source) => ["communication_email", "communication_gd"].includes(source),
+  },
+  {
     id: "FIRST_STEP",
     name: "First Step",
     description: "Earned your first 50 XP",
@@ -80,7 +104,7 @@ async function awardActivity({ userId, xpEarned, source = "practice", now = new 
   const newlyUnlocked = [];
 
   for (const rule of BADGE_RULES) {
-    if (!existingIds.has(rule.id) && rule.check(user)) {
+    if (!existingIds.has(rule.id) && rule.check(user, source)) {
       const badge = {
         id: rule.id,
         name: rule.name,

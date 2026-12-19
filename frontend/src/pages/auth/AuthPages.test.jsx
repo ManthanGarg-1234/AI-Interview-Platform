@@ -40,6 +40,7 @@ describe('public authentication pages', () => {
     renderAuthRoutes('/login', 'login');
 
     expect(screen.getByRole('link', { name: /continue with google/i }).getAttribute('href')).toMatch(/\/api\/auth\/google$/);
+    expect(screen.getByRole('link', { name: /use admin login/i })).toHaveAttribute('href', '/admin/login');
     await user.type(screen.getByLabelText('Email address'), 'candidate@example.com');
     await user.type(screen.getByLabelText('Password'), 'CorrectHorse1');
     await user.click(screen.getByRole('button', { name: /sign in/i }));

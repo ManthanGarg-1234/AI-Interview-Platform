@@ -111,6 +111,7 @@ const sessionSchema = new mongoose.Schema(
     shareToken: { type: String, default: null, index: true, sparse: true },
     isPubliclyShared: { type: Boolean, default: false },
     sharedAt: { type: Date, default: null },
+    shareExpiresAt: { type: Date, default: null },
   },
   { timestamps: true }
 );

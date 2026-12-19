@@ -29,7 +29,7 @@ describe('resume job match analysis', () => {
     });
     render(<MemoryRouter><ResumeAtsPanel resumeId="resume-1" defaultRole="Data Analyst" /></MemoryRouter>);
 
-    const submit = screen.getByRole('button', { name: 'Analyze Resume Match' });
+    const submit = screen.getByRole('button', { name: 'Find my resume gaps' });
     expect(submit).toBeDisabled();
     fireEvent.change(screen.getByRole('textbox', { name: 'Target job description' }), {
       target: { value: 'A'.repeat(60) },
@@ -51,5 +51,6 @@ describe('resume job match analysis', () => {
     fireEvent.click(submit);
     expect(await screen.findByRole('alert')).toHaveTextContent('Analysis request failed.');
     expect(screen.queryByText('67/100')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retry analysis' })).toBeInTheDocument();
   });
 });

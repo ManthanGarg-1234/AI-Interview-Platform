@@ -18,7 +18,7 @@ jest.mock('../config/groq', () => ({
 const User = require('../models/User.model');
 const groq = require('../config/groq');
 const { isCloudinaryConfigured } = require('../config/cloudinary');
-const { register } = require('./auth.controller');
+const { register, login } = require('./auth.controller');
 const { uploadResume } = require('./resume.controller');
 const { runChatCompletion, getAiMetrics, resetAiMetrics } = require('../services/aiClient');
 
@@ -40,6 +40,33 @@ describe('Auth hardening, upload validation, and AI provider resilience', () => 
 
     expect(User.create).toHaveBeenCalledWith(expect.objectContaining({ role: 'candidate' }));
     expect(res.status).toHaveBeenCalledWith(201);
+  });
+
+  test('candidate login rejects admin accounts instead of issuing candidate tokens', async () => {
+    const admin = {
+      _id: 'admin-1',
+      email: 'admin@example.com',
+      role: 'super_admin',
+      isActive: true,
+      isBanned: false,
+      deletedAt: null,
+      comparePassword: jest.fn().mockResolvedValue(true),
+    };
+    User.findOne.mockReturnValue({
+      select: jest.fn().mockResolvedValue(admin),
+    });
+    const next = jest.fn();
+
+    await login(
+      { body: { email: admin.email, password: 'Password1!' } },
+      {},
+      next,
+    );
+
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({
+      statusCode: 403,
+      message: expect.stringMatching(/admin portal/i),
+    }));
   });
 
   test('uploadResume rejects files whose magic bytes do not match PDF', async () => {

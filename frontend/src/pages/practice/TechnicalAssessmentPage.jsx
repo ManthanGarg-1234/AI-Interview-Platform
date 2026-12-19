@@ -9,6 +9,9 @@ export default function TechnicalAssessmentPage() {
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [difficulty, setDifficulty] = useState('Intermediate');
+  const [configSubject, setConfigSubject] = useState(null);
+  const [selectedTopics, setSelectedTopics] = useState([]);
+  const [questionCount, setQuestionCount] = useState(4);
   const [active, setActive] = useState(null);
   const [selected, setSelected] = useState({});
   const [secondsLeft, setSecondsLeft] = useState(0);
@@ -41,13 +44,34 @@ export default function TechnicalAssessmentPage() {
     return () => clearInterval(timer);
   }, [active, secondsLeft]);
 
-  const handleStart = async (subject) => {
+  const openConfiguration = (subject) => {
+    setConfigSubject(subject);
+    setSelectedTopics([]);
+    setQuestionCount(4);
+  };
+
+  const toggleTopic = (topic) => {
+    setSelectedTopics((current) => (
+      current.includes(topic)
+        ? current.filter((item) => item !== topic)
+        : [...current, topic]
+    ));
+  };
+
+  const handleStart = async () => {
+    if (!configSubject) return;
     setResult(null);
     try {
-      const { data } = await assessmentAPI.start({ subject, difficulty, durationMinutes: 15 });
+      const { data } = await assessmentAPI.start({
+        subject: configSubject.subject,
+        difficulty,
+        topics: selectedTopics,
+        questionCount,
+      });
       setActive(data.assessment);
+      setConfigSubject(null);
       setSelected({});
-      setSecondsLeft((data.assessment.durationMinutes || 15) * 60);
+      setSecondsLeft((data.assessment.durationMinutes || questionCount * 2) * 60);
     } catch (err) {
       toast.error(err.response?.data?.message || 'Could not start assessment.');
     }
@@ -74,6 +98,9 @@ export default function TechnicalAssessmentPage() {
   };
 
   const formatTimer = (sec) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+  const selectedTopicCount = selectedTopics.length
+    ? selectedTopics.reduce((total, topic) => total + (configSubject?.topicCounts?.[topic] || 0), 0)
+    : (configSubject?.topics || []).reduce((total, topic) => total + (configSubject?.topicCounts?.[topic] || 0), 0);
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -83,15 +110,75 @@ export default function TechnicalAssessmentPage() {
           title="Technical Knowledge Assessments"
           description="Timed topic-wise quizzes across DBMS, OS, Computer Networks, OOP, SQL, and System Design."
         />
-        {!active && (
+        {!active && !configSubject && (
           <label className="flex items-center gap-2 text-xs">
-            <span className="text-slate-400">Difficulty:</span>
+            <span className="text-slate-400">Default difficulty:</span>
             <select className="form-select !py-2 text-xs" value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
               {['Beginner', 'Intermediate', 'Advanced'].map((d) => <option key={d} value={d}>{d}</option>)}
             </select>
           </label>
         )}
       </div>
+
+      {configSubject && !active && (
+        <section className="card p-5 space-y-4" aria-label={`${configSubject.subject} assessment setup`}>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="font-display text-lg font-bold text-white">Configure {configSubject.subject}</h2>
+              <p className="text-xs text-slate-400">Choose topics, level, and question quantity before starting.</p>
+            </div>
+            <button type="button" className="btn-secondary text-xs" onClick={() => setConfigSubject(null)}>Cancel</button>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <label className="space-y-1">
+              <span className="form-label">Difficulty level</span>
+              <select className="form-select" value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
+                {['Beginner', 'Intermediate', 'Advanced'].map((d) => <option key={d} value={d}>{d}</option>)}
+              </select>
+            </label>
+            <label className="space-y-1">
+              <span className="form-label">Question quantity</span>
+              <select className="form-select" value={questionCount} onChange={(e) => setQuestionCount(Number(e.target.value))}>
+                {[4, 6, 8].map((count) => (
+                  <option key={count} value={count} disabled={selectedTopicCount < count}>
+                    {count} questions{selectedTopicCount < count ? ' — not enough selected topic questions' : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <fieldset className="space-y-2">
+            <legend className="form-label">Topics</legend>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className={`btn-secondary text-xs ${selectedTopics.length === 0 ? 'border-brand-500 text-brand-300' : ''}`} onClick={() => setSelectedTopics([])}>
+                All topics
+              </button>
+              {(configSubject.topics || []).map((topic) => (
+                <button
+                  type="button"
+                  key={topic}
+                  className={`btn-secondary text-xs ${selectedTopics.includes(topic) ? 'border-brand-500 text-brand-300' : ''}`}
+                  aria-pressed={selectedTopics.includes(topic)}
+                  onClick={() => toggleTopic(topic)}
+                >
+                  {topic}
+                </button>
+              ))}
+            </div>
+            <p className="text-xs text-slate-500">
+              {selectedTopics.length ? `${selectedTopics.length} topic(s) selected` : 'Questions will cover every topic in this subject.'}
+            </p>
+          </fieldset>
+
+          <div className="flex justify-end">
+            <button type="button" onClick={handleStart} disabled={selectedTopicCount < questionCount} className="btn-primary text-xs">
+              <Play className="w-3.5 h-3.5" /> Start {questionCount}-question assessment
+            </button>
+          </div>
+        </section>
+      )}
 
       {/* Active Timed Assessment */}
       {active && (
@@ -174,7 +261,7 @@ export default function TechnicalAssessmentPage() {
       )}
 
       {/* Subject Cards */}
-      {!active && (
+      {!active && !configSubject && (
         loading ? (
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {[0, 1, 2, 3, 4, 5].map((i) => <SkeletonBlock key={i} className="h-36" />)}
@@ -192,8 +279,9 @@ export default function TechnicalAssessmentPage() {
                     {s.attempts > 0 ? `${s.attempts} attempt(s) · Avg ${s.averageAccuracy}%` : 'Not attempted yet'}
                   </p>
                 </div>
-                <button type="button" onClick={() => handleStart(s.subject)} className="btn-primary text-xs justify-center">
-                  <Play className="w-3.5 h-3.5" /> Start Timed Quiz
+                <p className="text-xs text-slate-500">{(s.topics || []).slice(0, 3).join(' • ')}</p>
+                <button type="button" onClick={() => openConfiguration(s)} className="btn-primary text-xs justify-center">
+                  <Play className="w-3.5 h-3.5" /> Configure & Start
                 </button>
               </div>
             ))}

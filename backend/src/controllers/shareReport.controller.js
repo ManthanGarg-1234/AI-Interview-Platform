@@ -17,6 +17,7 @@ exports.createShareLink = async (req, res, next) => {
     }
     session.isPubliclyShared = true;
     session.sharedAt = session.sharedAt || new Date();
+    session.shareExpiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
     await session.save();
 
     const baseUrl =
@@ -29,6 +30,7 @@ exports.createShareLink = async (req, res, next) => {
       data: {
         shareToken: session.shareToken,
         isPubliclyShared: session.isPubliclyShared,
+        shareExpiresAt: session.shareExpiresAt,
         shareUrl: `${baseUrl.replace(/\/$/, "")}/reports/public/${session.shareToken}`,
       },
     });
@@ -48,6 +50,7 @@ exports.revokeShareLink = async (req, res, next) => {
     }
 
     session.isPubliclyShared = false;
+    session.shareExpiresAt = null;
     await session.save();
 
     return res.status(200).json({
@@ -72,6 +75,10 @@ exports.getPublicReportByToken = async (req, res, next) => {
     const session = await Session.findOne({
       shareToken: token,
       isPubliclyShared: true,
+      $or: [
+        { shareExpiresAt: null },
+        { shareExpiresAt: { $gt: new Date() } },
+      ],
     })
       .populate({ path: "userId", select: "name profile.headline level badges" })
       .populate({
@@ -110,6 +117,8 @@ exports.getPublicReportByToken = async (req, res, next) => {
         skillEvaluation: session.skillEvaluation || [],
         totalTimeTaken: session.totalTimeTaken || 0,
         completedAt: session.completedAt || session.updatedAt,
+        sharedAt: session.sharedAt || null,
+        shareExpiresAt: session.shareExpiresAt || null,
         answers: sanitizedAnswers,
       },
     });

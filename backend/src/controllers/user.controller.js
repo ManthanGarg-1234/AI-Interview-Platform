@@ -8,7 +8,9 @@ const { runChatCompletion, isGroqConfigured, DEFAULT_MODEL } = require('../servi
 const PracticeProgress = require('../models/PracticeProgress.model');
 const PreparationPlan = require('../models/PreparationPlan.model');
 const JobApplication = require('../models/JobApplication.model');
+const Resume = require('../models/Resume.model');
 const { enqueueNotification } = require('../services/notification.service');
+const { deriveCandidateNextAction } = require('../services/candidateNextAction.service');
 const GROQ_MODEL = process.env.GROQ_MODEL || DEFAULT_MODEL;
 
 const LINK_HOSTS = {
@@ -190,7 +192,7 @@ exports.getDashboard = async (req, res) => {
   const userId = req.user._id;
   const PracticeQuestion = require('../models/PracticeQuestion.model');
 
-  const [totalSessions, completedSessions, recentSessions, totalApplications, recentApplications] = await Promise.all([
+  const [totalSessions, completedSessions, recentSessions, totalApplications, recentApplications, parsedResumeCount] = await Promise.all([
     Session.countDocuments({ userId }),
     Session.countDocuments({ userId, status: 'completed' }),
     Session.find({ userId, status: 'completed' })
@@ -203,6 +205,7 @@ exports.getDashboard = async (req, res) => {
       .limit(5)
       .select('companyName jobTitle status deadline reminderAt updatedAt')
       .lean(),
+    Resume.countDocuments({ userId, parseStatus: 'parsed' }),
   ]);
 
   const [scoreAgg, practiceAgg, objectiveAccuracy, latestScored, weeklyPractice, practiceTotal] = await Promise.all([Session.aggregate([
@@ -222,6 +225,13 @@ exports.getDashboard = async (req, res) => {
       latestScore: latestScored?.overallScore ?? null,
       practice: { attempted: practiceAgg[0]?.attempted || 0, submissions: practiceAgg[0]?.submissions || 0, solved: practiceAgg[0]?.solved || 0, needsRevision: practiceAgg[0]?.revision || 0, bookmarked: practiceAgg[0]?.bookmarked || 0, objectiveQuestionAccuracy: objectiveAccuracy[0]?.attempts ? Math.round(objectiveAccuracy[0].correct / objectiveAccuracy[0].attempts * 100) : null, totalQuestions: practiceTotal, weeklyActivity: weeklyPractice.map((day) => ({ date: day._id, count: day.count })) },
       recentSessions,
+      nextAction: deriveCandidateNextAction({
+        parsedResumeCount,
+        completedSessions,
+        practiceNeedsRevision: practiceAgg[0]?.revision || 0,
+        applicationActivity: { total: totalApplications, recent: recentApplications },
+        recentSessions,
+      }),
     },
   });
 };

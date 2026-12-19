@@ -4,9 +4,13 @@ jest.mock('../models/Notification.model', () => ({
   find: jest.fn(),
   findOneAndUpdate: jest.fn(),
 }));
+jest.mock('../models/User.model', () => ({
+  findById: jest.fn(),
+}));
 
 const JobApplication = require('../models/JobApplication.model');
 const Notification = require('../models/Notification.model');
+const User = require('../models/User.model');
 const { syncApplicationNotifications, getNotifications } = require('./notification.controller');
 
 describe('notification.controller deduplication', () => {
@@ -30,6 +34,13 @@ describe('notification.controller deduplication', () => {
     });
     Notification.find.mockReturnValue({
       sort: jest.fn().mockReturnValue({ limit: jest.fn().mockReturnValue({ lean: jest.fn().mockResolvedValue([]) }) }),
+    });
+    User.findById.mockReturnValue({
+      select: jest.fn().mockReturnValue({
+        lean: jest.fn().mockResolvedValue({
+          notificationPreferences: { applicationReminders: true },
+        }),
+      }),
     });
 
     await syncApplicationNotifications('user-1');

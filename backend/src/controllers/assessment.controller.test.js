@@ -19,7 +19,15 @@ describe('assessment.controller B08', () => {
       ...doc,
     }));
 
-    const req = { user: { _id: 'user-1' }, body: { subject: 'DBMS', difficulty: 'Intermediate' } };
+    const req = {
+      user: { _id: 'user-1' },
+      body: {
+        subject: 'DBMS',
+        difficulty: 'Intermediate',
+        topics: ['Transactions & ACID', 'Concurrency & Isolation', 'Indexing & Storage', 'Normalization'],
+        questionCount: 4,
+      },
+    };
     const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
 
     await startAssessment(req, res, jest.fn());
@@ -29,6 +37,12 @@ describe('assessment.controller B08', () => {
     expect(sentQuestions.length).toBeGreaterThan(0);
     expect(sentQuestions[0].correctIndex).toBeUndefined();
     expect(sentQuestions[0].explanation).toBeUndefined();
+    expect(sentQuestions.length).toBe(4);
+    expect(TechnicalAssessment.create).toHaveBeenCalledWith(expect.objectContaining({
+      subject: 'DBMS',
+      difficulty: 'Intermediate',
+      questions: expect.any(Array),
+    }));
   });
 
   test('submitAssessment grades answers, detects weakTopics, and updates SkillMastery', async () => {

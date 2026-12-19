@@ -4,9 +4,11 @@ import api from '@/lib/axios';
 
 export default function ShareReportCard({ sessionId, reportData = null }) {
   const [shareUrl, setShareUrl] = useState('');
+  const [shareExpiresAt, setShareExpiresAt] = useState(null);
   const [copied, setCopied] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [confirmRevoke, setConfirmRevoke] = useState(false);
 
   async function handleGenerateLink() {
     if (!sessionId) return;
@@ -16,6 +18,7 @@ export default function ShareReportCard({ sessionId, reportData = null }) {
       const res = await api.post(`/reports/sessions/${sessionId}/share`);
       const url = res.data?.data?.shareUrl || '';
       setShareUrl(url);
+      setShareExpiresAt(res.data?.data?.shareExpiresAt || null);
       if (url && navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(url);
         setCopied(true);
@@ -35,6 +38,8 @@ export default function ShareReportCard({ sessionId, reportData = null }) {
     try {
       await api.delete(`/reports/sessions/${sessionId}/share`);
       setShareUrl('');
+      setShareExpiresAt(null);
+      setConfirmRevoke(false);
     } catch (err) {
       setError(err?.response?.data?.message || 'Could not revoke share link.');
     } finally {
@@ -64,15 +69,26 @@ export default function ShareReportCard({ sessionId, reportData = null }) {
               {loading ? 'Generating…' : copied ? 'Link Copied' : 'Generate & Copy Link'}
             </button>
           )}
-          {shareUrl && (
+          {shareUrl && !confirmRevoke && (
             <button
               type="button"
-              onClick={handleRevokeLink}
+              onClick={() => setConfirmRevoke(true)}
               disabled={loading}
               className="btn-secondary !min-h-9 !px-3.5 text-xs"
             >
               <Lock size={14} aria-hidden="true" /> Make Private
             </button>
+          )}
+          {shareUrl && confirmRevoke && (
+            <div className="flex items-center gap-2 text-xs" role="group" aria-label="Confirm making report private">
+              <span className="text-ink-muted">Remove public access?</span>
+              <button type="button" onClick={handleRevokeLink} disabled={loading} className="btn-danger !min-h-8 !px-3 text-xs">
+                Yes, make private
+              </button>
+              <button type="button" onClick={() => setConfirmRevoke(false)} disabled={loading} className="btn-ghost !min-h-8 !px-3 text-xs">
+                Cancel
+              </button>
+            </div>
           )}
           <button
             type="button"
@@ -99,6 +115,11 @@ export default function ShareReportCard({ sessionId, reportData = null }) {
             {copied ? <><Check size={13} aria-hidden="true" /> Copied</> : <><Copy size={13} aria-hidden="true" /> Copy</>}
           </button>
         </div>
+      )}
+      {shareUrl && shareExpiresAt && (
+        <p className="text-xs text-ink-muted print:hidden">
+          Public access expires {new Date(shareExpiresAt).toLocaleDateString()}.
+        </p>
       )}
 
       {error && (
@@ -127,6 +148,15 @@ export default function ShareReportCard({ sessionId, reportData = null }) {
           {reportData.overallFeedback && (
             <p className="text-xs leading-relaxed text-ink-muted">{reportData.overallFeedback}</p>
           )}
+          {reportData.shareExpiresAt && (
+            <p className="text-xs text-ink-muted">
+              This public link expires {new Date(reportData.shareExpiresAt).toLocaleDateString()}.
+            </p>
+          )}
+          <div className="rounded-lg border border-surface-border bg-surface p-3 text-xs text-ink-muted">
+            <p className="font-semibold text-ink">Public preview</p>
+            <p className="mt-1">The public link includes candidate name/headline, role, score, strengths, improvement areas, and question-level feedback. It does not include private answer drafts or notes.</p>
+          </div>
         </div>
       )}
     </section>

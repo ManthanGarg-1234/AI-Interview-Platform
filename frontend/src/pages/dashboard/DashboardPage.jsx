@@ -210,22 +210,22 @@ export default function DashboardPage() {
       {/* Primary Start / Continue Banner */}
       <section className="card p-5 sm:p-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div className="space-y-1">
-          <p className="text-xs font-bold uppercase tracking-wider text-[var(--cp-primary)]">Ready for your next session</p>
+          <p className="text-xs font-bold uppercase tracking-wider text-[var(--cp-primary)]">
+            {stats?.nextAction?.reason || 'Your next best career-preparation step'}
+          </p>
           <h2 className="font-display text-lg font-bold text-ink">
-            {stats?.recentSessions?.[0]?.interviewId?.jobTitle
-              ? `Continue preparing for ${stats.recentSessions[0].interviewId.jobTitle}`
-              : 'Configure your first role-specific mock interview'}
+            {stats?.nextAction?.title || 'Configure your first role-specific mock interview'}
           </h2>
           <p className="text-sm text-ink-muted">
-            Link a parsed resume and paste a job description to generate grounded technical and behavioral questions.
+            {stats?.nextAction?.description || 'Link a parsed resume and paste a job description to generate grounded technical and behavioral questions.'}
           </p>
         </div>
         <div className="flex flex-wrap gap-2.5 shrink-0">
           <Link to="/interviews" className="btn-secondary text-sm">
             My Interviews
           </Link>
-          <Link to="/interviews/new" className="btn-primary text-sm">
-            Start Interview <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          <Link to={stats?.nextAction?.path || '/interviews/new'} className="btn-primary text-sm">
+            {stats?.nextAction?.label || 'Start Interview'} <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
         </div>
       </section>

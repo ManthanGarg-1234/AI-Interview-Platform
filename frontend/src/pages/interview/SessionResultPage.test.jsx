@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import SessionResultPage from './SessionResultPage';
 import { sessionAPI } from '@/services/api';
@@ -109,5 +109,58 @@ describe('SessionResultPage', () => {
       expect(sessionAPI.retryFailedEvaluations).toHaveBeenCalledWith('session-1');
       expect(sessionAPI.getById).toHaveBeenCalledTimes(2);
     });
+  });
+
+  it('shows rubric evidence and the next improvement action', async () => {
+    const session = {
+      overallScore: 7,
+      evaluationStatus: 'complete',
+      interviewId: {
+        jobTitle: 'Software Engineer',
+        questions: [{ _id: 'question-1', category: 'technical' }],
+      },
+      answers: [{
+        _id: 'answer-1',
+        questionId: 'question-1',
+        questionText: 'How do you handle retries?',
+        answerText: 'I use bounded retries with exponential backoff.',
+        aiScore: 7,
+        evaluationStatus: 'complete',
+        retryAttempts: [],
+        notes: '',
+        improvedAnswerDraft: '',
+        evaluation: {
+          status: 'partially_correct',
+          confidence: 'medium',
+          evidenceSufficiency: 'sufficient',
+          dimensions: [{
+            name: 'Reliability',
+            score: 7,
+            assessment: 'The retry strategy is sound.',
+            evidence: 'bounded retries with exponential backoff',
+            suggestion: 'Explain how you cap total latency.',
+          }],
+        },
+      }],
+      strengths: [],
+      areasForImprovement: [],
+      skillEvaluation: [],
+    };
+    sessionAPI.getById.mockResolvedValue({ data: { session } });
+
+    render(
+      <MemoryRouter initialEntries={['/sessions/session-1/results']}>
+        <Routes>
+          <Route path="/sessions/:id/results" element={<SessionResultPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: /how do you handle retries/i }));
+
+    const rubric = await screen.findByRole('region', { name: /rubric breakdown/i });
+    expect(rubric).toHaveTextContent('Reliability');
+    expect(within(rubric).getByText(/bounded retries with exponential backoff/i)).toBeInTheDocument();
+    expect(within(rubric).getByText(/Explain how you cap total latency/i)).toBeInTheDocument();
   });
 });

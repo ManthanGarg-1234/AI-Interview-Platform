@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 const TechnicalAssessment = require('../models/TechnicalAssessment.model');
 const SkillMastery = require('../models/SkillMastery.model');
 const AppError = require('../utils/AppError');
-const { SUBJECTS, selectQuestions } = require('../services/assessmentBank.service');
+const { SUBJECTS, QUESTION_BANK, selectQuestions } = require('../services/assessmentBank.service');
 const { awardActivity } = require('../services/gamification.service');
 
 exports.getSubjects = async (req, res) => {
@@ -20,8 +20,16 @@ exports.getSubjects = async (req, res) => {
     const avgAccuracy = attempts.length
       ? Math.round(attempts.reduce((s, a) => s + (a.accuracy || 0), 0) / attempts.length)
       : null;
+    const pool = QUESTION_BANK[subject] || [];
+    const topics = [...new Set(pool.map((q) => q.topic))].sort();
     return {
       subject,
+      topics,
+      topicCounts: Object.fromEntries(topics.map((topic) => [
+        topic,
+        pool.filter((q) => q.topic === topic).length,
+      ])),
+      availableQuestionCounts: [4, 6, 8].filter((count) => pool.length >= count),
       attempts: attempts.length,
       latestAccuracy: latest?.accuracy ?? null,
       averageAccuracy: avgAccuracy,
@@ -33,24 +41,48 @@ exports.getSubjects = async (req, res) => {
 };
 
 exports.startAssessment = async (req, res, next) => {
-  const { subject, difficulty = 'Intermediate', durationMinutes = 15 } = req.body || {};
+  const {
+    subject,
+    difficulty = 'Intermediate',
+    durationMinutes,
+    topics = [],
+    questionCount = 4,
+  } = req.body || {};
   if (!SUBJECTS.includes(subject)) {
     return next(new AppError('Invalid assessment subject.', 400));
   }
   if (!['Beginner', 'Intermediate', 'Advanced'].includes(difficulty)) {
     return next(new AppError('Invalid difficulty level.', 400));
   }
+  if (![4, 6, 8].includes(Number(questionCount))) {
+    return next(new AppError('Question count must be 4, 6, or 8.', 400));
+  }
+  if (!Array.isArray(topics) || topics.some((topic) => typeof topic !== 'string')) {
+    return next(new AppError('Topics must be an array of topic names.', 400));
+  }
 
-  const selected = selectQuestions({ subject, difficulty, count: 4 });
+  const selected = selectQuestions({
+    subject,
+    difficulty,
+    topics,
+    count: Number(questionCount),
+  });
   if (!selected.length) {
     return next(new AppError('No assessment questions available for this subject.', 404));
   }
+  if (selected.length < Number(questionCount)) {
+    return next(new AppError('Not enough questions are available for the selected topics.', 400));
+  }
+
+  const resolvedDuration = durationMinutes
+    ? Math.max(5, Math.min(60, Number(durationMinutes) || 15))
+    : Number(questionCount) * 2;
 
   const assessment = await TechnicalAssessment.create({
     userId: req.user._id,
     subject,
     difficulty,
-    durationMinutes: Math.max(5, Math.min(60, Number(durationMinutes) || 15)),
+    durationMinutes: resolvedDuration,
     status: 'in_progress',
     questions: selected,
     startedAt: new Date(),
@@ -71,6 +103,8 @@ exports.startAssessment = async (req, res, next) => {
       _id: assessment._id,
       subject: assessment.subject,
       difficulty: assessment.difficulty,
+      topics: topics.length ? topics : ['All topics'],
+      questionCount: assessment.questions.length,
       durationMinutes: assessment.durationMinutes,
       startedAt: assessment.startedAt,
       questions: safeQuestions,

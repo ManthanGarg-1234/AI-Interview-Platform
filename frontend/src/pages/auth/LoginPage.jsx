@@ -132,6 +132,12 @@ export default function LoginPage() {
           Create an account
         </Link>
       </p>
+      <p className="mt-3 text-center text-xs text-[var(--cp-text-muted)]">
+        Admin account?{' '}
+        <Link to="/admin/login" className="font-semibold text-[var(--cp-brand)] transition-colors hover:underline">
+          Use admin login
+        </Link>
+      </p>
     </div>
   );
 }

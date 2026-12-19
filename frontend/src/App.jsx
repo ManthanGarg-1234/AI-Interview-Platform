@@ -201,7 +201,9 @@ export default function App() {
       <Route
         element={
           <ProtectedRoute>
-            <DashboardLayout />
+            <CandidateRoute>
+              <DashboardLayout />
+            </CandidateRoute>
           </ProtectedRoute>
         }
       >

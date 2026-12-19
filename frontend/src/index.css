@@ -635,6 +635,23 @@ input, textarea, select { accent-color: var(--cp-primary); }
   color: var(--cp-text);
 }
 
+.cp-admin-search-input {
+  width: 16rem;
+  min-height: 2.25rem;
+  border: 1px solid rgb(var(--cp-border));
+  border-radius: 0.625rem;
+  background: rgb(var(--cp-surface-elevated));
+  padding: 0.45rem 2rem 0.45rem 2.25rem;
+  color: var(--cp-text);
+  font-size: 0.75rem;
+  outline: none;
+}
+
+.cp-admin-search-input:focus {
+  border-color: var(--cp-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cp-primary) 16%, transparent);
+}
+
 .cp-sidebar-brand,
 .cp-sidebar-account,
 .cp-admin-brand,

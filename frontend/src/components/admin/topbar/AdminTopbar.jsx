@@ -16,6 +16,7 @@ import { Menu, Sun, Moon } from 'lucide-react';
 import Breadcrumb            from './Breadcrumb';
 import NotificationDropdown  from './NotificationDropdown';
 import UserMenu              from './UserMenu';
+import GlobalAdminSearch     from './GlobalAdminSearch';
 
 export default function AdminTopbar({ onMenuClick, darkMode, onDarkToggle, isMenuOpen }) {
   return (
@@ -42,6 +43,7 @@ export default function AdminTopbar({ onMenuClick, darkMode, onDarkToggle, isMen
 
       {/* ── Right section ─────────────────────────────────────── */}
       <div className="flex items-center gap-2">
+        <GlobalAdminSearch />
 
         {/* Dark mode toggle */}
         <button

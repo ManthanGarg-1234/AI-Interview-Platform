@@ -39,7 +39,7 @@ export const useAuthStore = create(
         }
         try {
           const { data } = await api.get('/auth/me');
-          if (data?.user) {
+          if (data?.user?.role === 'candidate') {
             set({
               user: data.user,
               isAuthenticated: true,
@@ -69,6 +69,17 @@ export const useAuthStore = create(
         set({ isLoading: true });
         try {
           const { data } = await api.post('/auth/login', { email, password });
+          if (data?.user?.role !== 'candidate') {
+            set({
+              user: null,
+              accessToken: null,
+              refreshToken: null,
+              isAuthenticated: false,
+              isLoading: false,
+              isInitialized: true,
+            });
+            return { success: false, message: 'This account belongs to the admin portal. Please use admin login.' };
+          }
           set({
             user: data.user,
             accessToken: data.accessToken,

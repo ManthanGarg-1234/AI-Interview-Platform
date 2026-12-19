@@ -413,6 +413,33 @@ export default function SessionResultPage() {
                         )}
                       </div>
                       {answer.evaluation.starEvaluation && <section aria-label="STAR feedback" className="rounded-lg border border-accent-500/20 bg-accent-500/5 p-3"><h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--cp-accent-ink)]">STAR feedback</h4><div className="grid gap-3 sm:grid-cols-2">{[['Situation', answer.evaluation.starEvaluation.situation], ['Task', answer.evaluation.starEvaluation.task], ['Action', answer.evaluation.starEvaluation.action], ['Result', answer.evaluation.starEvaluation.result]].map(([label, item]) => <div key={label}><p className="text-sm font-medium text-white">{label} · {item.status}</p><p className="mt-1 text-xs text-slate-400">{item.evidence ? `Evidence: “${item.evidence}”` : 'No supporting detail found in the answer.'}</p><p className="mt-1 text-xs text-slate-300">{item.suggestion}</p></div>)}</div></section>}
+                      {answer.evaluation.dimensions?.length > 0 && (
+                        <section aria-label="Rubric breakdown" className="space-y-3">
+                          <div>
+                            <p className="text-xs uppercase text-slate-400 font-semibold">Rubric breakdown</p>
+                            <p className="mt-1 text-xs text-slate-500">Each dimension is scored from the evidence in your submitted answer.</p>
+                          </div>
+                          <div className="grid gap-3">
+                            {answer.evaluation.dimensions.map((dimension, dimensionIndex) => (
+                              <article key={`${dimension.name}-${dimensionIndex}`} className="rounded-lg border border-surface-border bg-surface-elevated p-3">
+                                <div className="flex items-center justify-between gap-3">
+                                  <h4 className="text-sm font-medium text-white">{dimension.name}</h4>
+                                  <span className="badge badge-slate">{dimension.score}/10</span>
+                                </div>
+                                <p className="mt-2 text-xs text-slate-300">{dimension.assessment}</p>
+                                {dimension.evidence && (
+                                  <blockquote className="mt-2 border-l-2 border-brand-500/50 pl-3 text-xs italic text-slate-400">
+                                    Evidence: “{dimension.evidence}”
+                                  </blockquote>
+                                )}
+                                {dimension.suggestion && (
+                                  <p className="mt-2 text-xs text-brand-300">Next: {dimension.suggestion}</p>
+                                )}
+                              </article>
+                            ))}
+                          </div>
+                        </section>
+                      )}
                       {[['Strengths', answer.evaluation.strengths], ['Mistakes', answer.evaluation.inaccuracies?.map((x) => typeof x === 'string' ? x : `${x.claim}: ${x.correction}`)], ['Missing concepts', answer.evaluation.missingConcepts], ['Practice next', answer.evaluation.followUpRecommendations]].map(([label, items]) => items?.length > 0 && <div key={label}><p className="text-xs uppercase text-slate-500 mb-1">{label}</p><ul className="list-disc pl-5 text-sm text-slate-300">{items.map((x, n) => <li key={n}>{typeof x === 'string' ? x : JSON.stringify(x)}</li>)}</ul></div>)}
                       {answer.evaluation.modelAnswerComparison && (
                         <div className="p-3 rounded-lg bg-surface-elevated border border-surface-border space-y-2">
