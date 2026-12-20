@@ -33,6 +33,19 @@ export default function SessionResultPage() {
   const animatedScore = useCountUp(session?.overallScore, 700);
 
   const reload = () => sessionAPI.getById(id).then(({ data }) => setSession(data.session));
+  const checkStatus = async (isActive = () => true) => {
+    try {
+      const { data } = await sessionAPI.getById(id);
+      if (isActive()) {
+        setSession(data.session);
+        setPollingError('');
+      }
+    } catch (error) {
+      if (isActive()) {
+        setPollingError(error.response?.data?.message || 'Could not refresh evaluation status.');
+      }
+    }
+  };
   const saveNotes = async (answer, data) => {
     setSaving(answer._id);
     try { await sessionAPI.updateAnswerNotes(id, answer._id, data); await reload(); toast.success('Private notes saved'); }
@@ -73,21 +86,8 @@ export default function SessionResultPage() {
     let timer;
     const poll = () => {
       timer = window.setTimeout(async () => {
-        try {
-          const { data } = await sessionAPI.getById(id);
-          if (active) {
-            setSession(data.session);
-            setPollingError('');
-          }
-        } catch (error) {
-          if (active) {
-            setPollingError(
-              error.response?.data?.message || 'Could not refresh evaluation status.',
-            );
-          }
-        } finally {
-          if (active) poll();
-        }
+        await checkStatus(() => active);
+        if (active) poll();
       }, 3000);
     };
     poll();
@@ -141,6 +141,7 @@ export default function SessionResultPage() {
   );
   const isEvaluationPending =
     session.evaluationStatus === 'pending' || pendingAnswers.length > 0;
+  const answeredCount = answers.filter((answer) => answer.answerText?.trim()).length;
   const scoreColor = score >= 70 ? '#10b981' : score >= 40 ? '#f59e0b' : '#ef4444';
   const scoreLabel = score == null
     ? isEvaluationPending
@@ -149,6 +150,46 @@ export default function SessionResultPage() {
         ? 'Evaluation unavailable'
         : 'Not assessed'
     : score >= 70 ? 'Strong' : score >= 40 ? 'Developing' : 'Needs improvement';
+
+  if (isEvaluationPending) {
+    return (
+    <div className="cp-session-result mx-auto flex min-h-[65vh] max-w-4xl items-center justify-center animate-fade-in">
+      <section className="card w-full max-w-2xl p-8 text-center sm:p-12" aria-labelledby="report-processing-title">
+        <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-full border-4 border-brand-500/20 border-t-brand-500 animate-spin" role="status" aria-label="Generating interview report">
+          <span className="sr-only">Generating report</span>
+        </div>
+        <p className="mb-2 text-xs font-semibold uppercase tracking-[0.2em] text-brand-400">Interview complete</p>
+        <h1 id="report-processing-title" className="text-2xl font-display font-bold text-white sm:text-3xl">
+          Preparing your interview report
+        </h1>
+        <p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-slate-400">
+          Your answers are saved. We’re scoring them and building your feedback now. This page will show your report automatically when it’s ready.
+        </p>
+        <div className="mx-auto mt-8 max-w-md rounded-xl border border-surface-border bg-surface/50 p-4 text-left">
+          <p className="text-sm font-medium text-white">{session.interviewId?.jobTitle || 'Mock interview'}</p>
+          <p className="mt-1 text-sm text-slate-400">
+            {evaluatedAnswers.length} of {answeredCount} answered questions scored
+          </p>
+          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-border" aria-hidden="true">
+            <div className="h-full w-1/3 rounded-full bg-brand-500 animate-pulse" />
+          </div>
+        </div>
+        {pollingError && (
+          <div className="mx-auto mt-5 max-w-lg" role="alert">
+            <p className="text-sm text-[var(--cp-danger-ink)]">{pollingError}</p>
+            <button type="button" className="btn-secondary mt-3" onClick={checkStatus}>
+              Check again
+            </button>
+          </div>
+        )}
+        <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+          <Link to="/sessions" className="btn-secondary">Back to History</Link>
+          <Link to="/dashboard" className="btn-ghost">Dashboard</Link>
+        </div>
+      </section>
+    </div>
+    );
+  }
 
   // Radar chart data by category
   const categoryScores = {};

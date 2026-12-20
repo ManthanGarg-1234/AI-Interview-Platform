@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import SessionResultPage from './SessionResultPage';
 import { sessionAPI } from '@/services/api';
@@ -47,7 +47,66 @@ describe('SessionResultPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  it('shows a processing screen until evaluation completes, then reveals the report automatically', async () => {
+    const pendingSession = {
+      overallScore: null,
+      evaluationStatus: 'pending',
+      interviewId: { jobTitle: 'Software Engineer', questions: [] },
+      answers: [{
+        _id: 'answer-1',
+        questionText: 'How do you handle retries?',
+        answerText: 'I use bounded retries.',
+        aiScore: null,
+        evaluationStatus: 'pending',
+      }],
+    };
+    const completedSession = {
+      ...pendingSession,
+      overallScore: 80,
+      overallFeedback: 'Strong answer.',
+      evaluationStatus: 'complete',
+      answers: [{
+        ...pendingSession.answers[0],
+        aiScore: 8,
+        aiFeedback: 'Clear and concise.',
+        evaluationStatus: 'complete',
+      }],
+    };
+    sessionAPI.getById
+      .mockResolvedValueOnce({ data: { session: pendingSession } })
+      .mockResolvedValueOnce({ data: { session: completedSession } });
+    vi.useFakeTimers();
+
+    render(
+      <MemoryRouter initialEntries={['/sessions/session-1/results']}>
+        <Routes>
+          <Route path="/sessions/:id/results" element={<SessionResultPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(screen.getByRole('heading', { name: /preparing your interview report/i })).toBeInTheDocument();
+    expect(screen.queryByText(/question-by-question review/i)).not.toBeInTheDocument();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+
+    expect(screen.getByRole('heading', { name: /strong/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /how do you handle retries/i }));
+    expect(screen.getByText('Clear and concise.')).toBeInTheDocument();
+  });
 
   it('shows a recoverable error when the results request fails', async () => {
     sessionAPI.getById.mockRejectedValueOnce(new Error('network error'));
