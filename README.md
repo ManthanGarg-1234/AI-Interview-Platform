@@ -200,7 +200,7 @@ npm run dev:backend
 npm run dev:frontend
 ```
 
-For production deployment, see the [deployment guide](docs/DEPLOYMENT.md) for the recommended frontend, backend, database, storage, and AI hosting setup.
+For production deployment to Cloudflare Pages and Render, see the [deployment guide](docs/DEPLOYMENT.md).
 
 ## Environment variables
 

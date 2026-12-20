@@ -1,84 +1,62 @@
-# Deployment guide
+# Deployment
 
-## Recommended production layout
+This repository deploys as two services: a static Vite frontend on Cloudflare Pages and a persistent Express/Socket.IO backend on Render. MongoDB Atlas remains the database.
 
-Deploy the frontend and backend as separate services:
+## 1. Create the Cloudflare Pages project
 
-| Project part | Suggested service | Deploy settings |
-|---|---|---|
-| React/Vite frontend | Vercel static site | Root directory `frontend`; install `npm ci`; build `npm run build`; output `dist` |
-| Express + Socket.IO backend | Render Web Service (or another always-on Node.js host with WebSocket support) | Root directory `backend`; build `npm ci`; start `npm start`; health check `/api/health/ready` |
-| MongoDB | MongoDB Atlas | Create a production database and set `MONGO_URI` on the backend |
-| Resume/avatar files | Cloudinary | Set the three `CLOUDINARY_*` variables on the backend |
-| AI | Groq; OpenAI only if using embeddings | Set `GROQ_API_KEY`; `OPENAI_API_KEY` is optional and enables the embedding/RAG path |
-| Cache | Redis-compatible managed service (optional) | Set `REDIS_URL` and `REDIS_ENABLED=true`; otherwise explicitly set `REDIS_ENABLED=false` |
+Create a Pages project connected to this repository with:
 
-Do not deploy the Express/Socket.IO server as a serverless function: live interview sockets need a long-running backend process. Check that the selected backend plan supports WebSocket connections and has enough memory for the app. Vercel hosts the frontend only in this layout.
+- Root directory: `frontend`
+- Build command: `npm ci && npm run build`
+- Build output directory: `dist`
+- Node.js version: `22`
 
-## Deploy the backend
+Record the Pages origin (for example, `https://<project>.pages.dev`). The initial build can omit `VITE_API_URL`; the frontend will use its `/api` fallback until the backend is deployed.
 
-1. Create a Node.js web service from this repository and set its root directory to `backend`.
-2. Set the build command to `npm ci` and the start command to `npm start`. The backend does not need a separate compile step.
-3. Configure these environment variables in the hosting dashboard (do not commit them):
+## 2. Deploy the backend to Render
 
-   | Variable | Required | Notes |
-   |---|---:|---|
-   | `NODE_ENV` | Yes | Set to `production` |
-   | `MONGO_URI` | Yes | Atlas connection string; allow network access only from the backend host where possible |
-   | `JWT_SECRET` | Yes | Generate a unique, random secret (at least 32 characters) |
-   | `JWT_REFRESH_SECRET` | Yes | Generate a different unique, random secret |
-   | `GROQ_API_KEY` | Yes | Required for AI interview and coaching features |
-   | `CLOUDINARY_CLOUD_NAME` | For uploads | Cloudinary account value |
-   | `CLOUDINARY_API_KEY` | For uploads | Cloudinary account value |
-   | `CLOUDINARY_API_SECRET` | For uploads | Keep private; backend only |
-   | `CLIENT_URL` | Yes | Exact deployed frontend origin, for example `https://your-app.vercel.app` (no path or trailing slash) |
-   | `TRUST_PROXY_HOPS` | No | Number of trusted reverse proxies before the app; use `1` for the recommended Render deployment. Production defaults to `1`; local development defaults to `0`. |
-   | `PORT` | Usually no | Let the host provide it |
-   | `OPENAI_API_KEY` | No | Needed for embedding/RAG functionality; the app can run without it |
-   | `REDIS_ENABLED` | Yes | Set `false` when no Redis service is configured |
-   | `REDIS_URL` | If Redis enabled | Managed Redis connection URL |
-   | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | OAuth only | Google OAuth client credentials |
-   | `GOOGLE_REDIRECT_URI` | OAuth only | `https://<backend-host>/api/auth/google/callback` |
+1. Connect the repository to Render and create a Blueprint from the root `render.yaml`.
+2. Set the Blueprint's secret values in Render:
+   - `MONGO_URI`: the production MongoDB Atlas connection string.
+   - `CLIENT_URL`: the exact Cloudflare Pages frontend origin, without a trailing slash.
+   - `JWT_SECRET`, `JWT_REFRESH_SECRET`, `ADMIN_JWT_SECRET`, `ADMIN_JWT_REFRESH_SECRET`: four distinct random secrets, each at least 32 characters.
+   - `SETTINGS_ENCRYPTION_KEY`: a separate random secret, at least 32 characters.
+   - `GROQ_API_KEY`: the API key used by interview and coaching features.
+3. The Blueprint uses Render's free plan to avoid unexpected charges. Free instances can sleep when idle; for reliable live interviews, choose an always-on paid plan only after reviewing its price.
+4. In MongoDB Atlas, allow connections from the backend host. Restrict access to Render's outbound IP ranges where practical rather than opening the database to all IPs.
+5. After deployment, verify `https://<backend-host>/api/health/ready` returns HTTP 200.
 
-4. Configure the database provider's network access for the backend host. Avoid publicly allowing all IP addresses unless the provider requires it and you understand the exposure.
-5. After deploy, confirm `https://<backend-host>/api/health/ready` returns HTTP 200. This endpoint requires MongoDB to be connected; it also requires Redis only when `REDIS_REQUIRED=true`.
+Optional capabilities need additional backend variables:
 
-The backend uses both HTTP APIs and Socket.IO. Keep WebSocket support enabled at the backend host and ensure the frontend origin is permitted by `CLIENT_URL`.
+- Resume/avatar uploads: `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET`.
+- Google sign-in: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI` set to `https://<backend-host>/api/auth/google/callback`.
+- Resume/job-description embeddings: `OPENAI_API_KEY`.
 
-## Deploy the frontend
+Keep all backend secrets in Render's environment settings. Do not put them in the frontend or commit them to the repository.
 
-1. Create a Vercel project from this repository with root directory `frontend`.
-2. Use `npm ci` for install, `npm run build` for build, and `dist` as the output directory. `frontend/vercel.json` provides the SPA route fallback.
-3. Set these Vercel project environment variables for the Production environment:
+## 3. Connect the frontend to the backend
 
-   - `VITE_API_URL=https://<backend-host>/api` — include `/api`; use the deployed backend URL, not `localhost`.
-   - `VITE_APP_NAME=HirePulseAI` (optional)
+After the backend is deployed, set the Cloudflare Pages build environment variable `VITE_API_URL` to `https://<backend-host>/api` and redeploy. This URL is embedded during the build, so rebuild after changing it; it is public, not a secret. Cloudflare Pages provides SPA fallback for client-side routes when the output does not contain a top-level `404.html`.
 
-   `VITE_API_URL` is embedded during the frontend build, so redeploy after changing it. Never put API keys, JWT secrets, OAuth client secrets, or database credentials in `VITE_*` variables; browser code can expose them.
-4. Redeploy after setting variables, then visit the frontend URL and test login, API calls, and a live interview connection.
+Use the Pages site's canonical origin as the backend's `CLIENT_URL`. The backend currently allows one frontend origin; if you use a custom domain, set `CLIENT_URL` to that domain and use it consistently.
 
-## OAuth setup
+## Same-site authentication with custom domains
 
-For Google sign-in, add the deployed frontend origin to the Google OAuth authorized JavaScript origins and the backend callback URL to authorized redirect URIs:
+The default `pages.dev` frontend and `onrender.com` API are different sites. Production cookies currently use `SameSite=None` for that split-domain setup, but browser third-party-cookie restrictions can still make sign-in unreliable.
 
-```text
-https://<backend-host>/api/auth/google/callback
-```
+For production, attach domains under the same registrable domain, for example `app.example.com` on Cloudflare Pages and `api.example.com` on Render. Then configure:
 
-Set the same callback URL in the backend's `GOOGLE_REDIRECT_URI`, and set `CLIENT_URL` to the frontend origin. For local development use the local callback and origin values from `backend/.env.example`.
+- Render `CLIENT_URL=https://app.example.com`.
+- Pages `VITE_API_URL=https://api.example.com/api`, then rebuild the frontend.
+- Render `AUTH_COOKIE_SAME_SITE=lax`.
+- Render `GOOGLE_REDIRECT_URI=https://api.example.com/api/auth/google/callback`.
+- The Google OAuth client’s authorized origin as `https://app.example.com` and callback URI as the API URL above.
 
-## Create the first administrator
+Use the DNS records and domain verification instructions shown by Cloudflare and Render. The browser treats sibling subdomains as same-site; the API cookies can remain host-only on `api.example.com`, so do not broaden cookie scope to the parent domain unless the deployment specifically requires it. Do not set `SameSite=Lax` while the app and API remain on unrelated `pages.dev` and `onrender.com` domains.
 
-Set `ADMIN_SEED_EMAIL` and `ADMIN_SEED_PASSWORD` as temporary backend environment variables, then run `node src/scripts/seedAdmin.js` from the backend service shell or locally with production database access. Use a unique strong password, remove the temporary variables after seeding, and do not commit them.
+## 4. Verify the deployment
 
-## Smoke checks and common deployment failures
-
-- `GET /api/health/live` should return HTTP 200 even during dependency startup.
-- `GET /api/health/ready` should return HTTP 200 once MongoDB is connected.
-- A browser CORS error usually means backend `CLIENT_URL` does not exactly match the frontend origin.
-- API requests pointing at localhost mean `VITE_API_URL` was missing or incorrect at build time; fix it and rebuild the frontend.
-- Google OAuth errors usually mean the callback URI or authorized frontend origin does not exactly match the configured deployed URLs.
-- Live interview connection failures usually mean the backend host/proxy does not support WebSockets, or the browser is using a stale frontend build/backend URL.
-- Upload errors require valid Cloudinary credentials. Resume upload functionality is unavailable until Cloudinary is configured.
-
-For local development, copy `backend/.env.example` and `frontend/.env.example` to their corresponding `.env` files and use the root `npm run dev` command.
+1. Confirm the backend readiness endpoint returns HTTP 200.
+2. Open the Cloudflare Pages site and verify login, API requests, protected-route refreshes, and a live Socket.IO interview.
+3. If Google sign-in is enabled, add the deployed frontend origin and backend callback URL to the Google OAuth client.
+4. If the site loads but API calls fail, confirm `VITE_API_URL` ends in `/api` and `CLIENT_URL` exactly matches the frontend origin.

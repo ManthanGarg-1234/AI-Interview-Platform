@@ -29,6 +29,7 @@ const AdminLayout     = lazy(() => import('@/layouts/AdminLayout'));
 
 // ─── Pages ───────────────────────────────────────────────────────
 const LandingPage          = lazy(() => import('@/pages/LandingPage'));
+const LegalPage            = lazy(() => import('@/pages/LegalPage'));
 const NotFoundPage         = lazy(() => import('@/pages/NotFoundPage'));
 const LoginPage            = lazy(() => import('@/pages/auth/LoginPage'));
 const RegisterPage         = lazy(() => import('@/pages/auth/RegisterPage'));
@@ -149,6 +150,8 @@ export default function App() {
           <Routes location={location}>
       {/* ── Public ──────────────────────────────── */}
       <Route path="/" element={<LandingPage />} />
+      <Route path="/privacy" element={<LegalPage type="privacy" />} />
+      <Route path="/terms" element={<LegalPage type="terms" />} />
       <Route path="/reports/public/:token" element={<PublicReportPage />} />
       <Route path="/report/:token" element={<PublicReportPage />} />
 

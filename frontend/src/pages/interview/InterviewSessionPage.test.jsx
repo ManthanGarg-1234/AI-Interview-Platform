@@ -84,6 +84,16 @@ describe('InterviewSessionPage', () => {
     expect(screen.queryByText('How do you test an API?')).not.toBeInTheDocument();
   });
 
+  it('restores and displays the persisted interview countdown', async () => {
+    sessionAPI.start.mockResolvedValue({
+      data: { session: { _id: 'session-1', answers: [], remainingSeconds: 600 } },
+    });
+    renderSession();
+
+    await screen.findByText('Describe a backend service.');
+    expect(screen.getByLabelText('Time remaining 10:00')).toBeInTheDocument();
+  });
+
   it('does not complete the session when the final answer fails to save', async () => {
     const user = userEvent.setup();
     interviewAPI.getById.mockResolvedValue({

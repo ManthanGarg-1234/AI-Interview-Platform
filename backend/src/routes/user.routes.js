@@ -17,6 +17,8 @@ const {
   updateNotificationPreferences,
   getPreparationPlan,
   updatePreparationPlan,
+  exportMyData,
+  requestAccountDeletion,
 } = require('../controllers/user.controller');
 
 const avatarUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 }, fileFilter: (req, file, cb) => {
@@ -29,6 +31,8 @@ router.use(protect, restrictTo('candidate')); // all user routes are candidate-o
 
 router.get('/profile', getProfile);
 router.put('/profile', updateProfile);
+router.get('/account/export', exportMyData);
+router.delete('/account', requestAccountDeletion);
 router.post('/profile/avatar', avatarUpload.single('avatar'), uploadAvatar);
 router.delete('/profile/avatar', removeAvatar);
 router.post('/profile/analyze', analysisLimit, analyzeProfile);

@@ -23,6 +23,7 @@ vi.mock('@/services/api', () => ({
 
 describe('NewInterviewPage', () => {
   beforeEach(() => {
+    vi.clearAllMocks();
     resumeAPI.getAll.mockResolvedValue({ data: { resumes: [{ _id: 'resume-1', originalName: 'Backend CV.pdf', parseStatus: 'parsed', isDefault: true, createdAt: '2026-01-01' }] } });
     userAPI.getProfile.mockResolvedValue({ data: { user: { languagePreferences: {} } } });
     userAPI.updateLanguagePreferences.mockResolvedValue({});
@@ -57,4 +58,29 @@ describe('NewInterviewPage', () => {
     await waitFor(() => expect(interviewAPI.generateQuestions).toHaveBeenCalledWith('interview-1'));
     expect(navigate).toHaveBeenCalledWith('/interviews/interview-1/session');
   }, 10000);
+
+  it('retries failed generation on the saved draft instead of creating a duplicate', async () => {
+    const user = userEvent.setup();
+    interviewAPI.generateQuestions
+      .mockRejectedValueOnce({ response: { data: { message: 'AI provider authentication failed. Please contact support.' } } })
+      .mockResolvedValueOnce({ data: { success: true } });
+    render(<MemoryRouter><NewInterviewPage /></MemoryRouter>);
+
+    await user.type(screen.getByLabelText(/job title/i), 'Backend Engineer');
+    await user.type(screen.getByLabelText(/job description/i), 'Build reliable backend APIs with Node.js, MongoDB, testing, and cloud deployment experience.');
+    await user.click(screen.getByRole('button', { name: /next/i }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(screen.getByRole('button', { name: /generate & start/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your interview draft and original settings are saved.');
+    expect(interviewAPI.create).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button', { name: /retry generation/i }));
+
+    await waitFor(() => expect(interviewAPI.generateQuestions).toHaveBeenCalledTimes(2));
+    expect(interviewAPI.generateQuestions).toHaveBeenNthCalledWith(1, 'interview-1');
+    expect(interviewAPI.generateQuestions).toHaveBeenNthCalledWith(2, 'interview-1');
+    expect(interviewAPI.create).toHaveBeenCalledTimes(1);
+    expect(navigate).toHaveBeenCalledWith('/interviews/interview-1/session');
+  });
 });

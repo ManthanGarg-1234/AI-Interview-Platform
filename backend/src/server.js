@@ -13,6 +13,7 @@ const { validateJwtConfiguration } = require('./utils/jwt.utils');
 const { validateEncryptionConfig } = require('./utils/crypto.utils');
 const { registerAllJobHandlers } = require('./services/jobHandlers');
 const { startJobWorker, stopJobWorker } = require('./services/jobQueue.service');
+const { startAccountDeletionPurgeWorker, stopAccountDeletionPurgeWorker } = require('./services/accountDeletion.service');
 
 const PORT = process.env.PORT || 5000;
 
@@ -27,6 +28,7 @@ async function startServer() {
   } else {
     registerAllJobHandlers();
     startJobWorker();
+    startAccountDeletionPurgeWorker();
   }
 
   if (isRedisEnabled()) {
@@ -44,6 +46,7 @@ async function startServer() {
 const shutdown = (signal, exitCode = 0) => {
   logger.info(`${signal} received. Shutting down gracefully...`);
   stopJobWorker();
+  stopAccountDeletionPurgeWorker();
   const finish = async () => {
     await disconnectRedis().catch(() => {});
     await disconnectDB().catch(() => {});

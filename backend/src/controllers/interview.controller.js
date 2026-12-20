@@ -21,6 +21,7 @@ exports.createInterview = async (req, res, next) => {
     durationMinutes,
     interviewLanguage,
     explanationLanguage,
+    creationRequestId,
   } = req.body;
 
   let resume = null;
@@ -29,7 +30,7 @@ exports.createInterview = async (req, res, next) => {
     if (!resume) return next(new AppError('Resume not found.', 404));
   }
 
-  const interview = await Interview.create({
+  const interviewData = {
     userId: req.user._id,
     jobTitle,
     jobDescription,
@@ -60,7 +61,23 @@ exports.createInterview = async (req, res, next) => {
     },
     status: 'draft',
     generationStatus: 'pending',
-  });
+  };
+  let interview;
+  if (creationRequestId) {
+    try {
+      interview = await Interview.findOneAndUpdate(
+        { userId: req.user._id, creationRequestId },
+        { $setOnInsert: { ...interviewData, creationRequestId } },
+        { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true },
+      );
+    } catch (error) {
+      if (error.code !== 11000) throw error;
+      interview = await Interview.findOne({ userId: req.user._id, creationRequestId });
+      if (!interview) throw error;
+    }
+  } else {
+    interview = await Interview.create(interviewData);
+  }
 
   enqueueNotification({
     userId: req.user._id,
@@ -77,13 +94,19 @@ exports.createInterview = async (req, res, next) => {
 
 // ─── POST /api/interviews/:id/generate ────────────────────────────
 exports.generateQuestions = async (req, res, next) => {
-  const interview = await Interview.findOne({ _id: req.params.id, userId: req.user._id });
+  let interview = await Interview.findOne({ _id: req.params.id, userId: req.user._id });
   if (!interview) return next(new AppError('Interview not found.', 404));
 
   if (interview.generationStatus === 'generating') {
     return next(new AppError('Questions are already being generated.', 400));
   }
-  if (interview.questions?.length) return next(new AppError('This interview already has generated questions. Create a new interview to preserve its history.', 409));
+  if (interview.questions?.length) {
+    return res.status(200).json({
+      success: true,
+      message: `${interview.questions.length} questions are already available.`,
+      interview,
+    });
+  }
 
   // Fetch resume text if linked
   let resumeText = null;
@@ -93,9 +116,28 @@ exports.generateQuestions = async (req, res, next) => {
     resumeText = resume?.extractedText ?? null;
   }
 
-  // Update status
-  interview.generationStatus = 'generating';
-  await interview.save();
+  const generationClaim = await Interview.findOneAndUpdate(
+    {
+      _id: req.params.id,
+      userId: req.user._id,
+      generationStatus: { $ne: 'generating' },
+      questions: { $size: 0 },
+    },
+    { $set: { generationStatus: 'generating', generationError: null } },
+    { new: true },
+  );
+  if (!generationClaim) {
+    const latestInterview = await Interview.findOne({ _id: req.params.id, userId: req.user._id });
+    if (!latestInterview) return next(new AppError('Interview not found.', 404));
+    if (latestInterview.questions?.length) {
+      return res.status(200).json({ success: true, message: `${latestInterview.questions.length} questions are already available.`, interview: latestInterview });
+    }
+    if (latestInterview.generationStatus === 'generating') {
+      return next(new AppError('Questions are already being generated.', 400));
+    }
+    return next(new AppError('Could not start question generation. Please retry.', 409));
+  }
+  interview = generationClaim;
 
   try {
     const questions = await generateInterviewQuestions({
@@ -128,9 +170,17 @@ exports.generateQuestions = async (req, res, next) => {
     // Keep logs useful without recording prompts, resume text, or provider payloads.
     console.error(`[Interview generation] ${err.name || 'Error'} status=${err.status || 'unknown'} code=${err.code || 'unknown'}`);
     interview.generationStatus = 'failed';
-    interview.generationError = 'Question generation is temporarily unavailable.';
+    const status = err.status || err.response?.status;
+    const generationError = err.code === 'AI_NOT_CONFIGURED'
+      ? 'AI question generation is not configured. Please contact support.'
+      : [401, 403].includes(status)
+        ? 'AI provider authentication failed. Please contact support.'
+        : [402, 429].includes(status)
+          ? 'AI question generation has reached a provider limit. Please retry later.'
+          : 'AI question generation failed. Your interview settings are saved; retry generation.';
+    interview.generationError = generationError;
     await interview.save();
-    return next(new AppError('AI question generation failed. Your interview settings are saved; retry generation.', 503));
+    return next(new AppError(generationError, 503));
   }
 };
 

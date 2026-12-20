@@ -8,6 +8,7 @@ const { issueSessionTokens, rotateRefreshToken, revokeRefreshToken } = require('
 const { recordAuditEvent } = require('../services/audit.service');
 
 const getGoogleRedirectUri = () => process.env.GOOGLE_REDIRECT_URI || 'http://localhost:5000/api/auth/google/callback';
+const ACCOUNT_DELETION_RECOVERY_MS = 30 * 24 * 60 * 60 * 1000;
 
 const getCookie = (req, name) => {
   const match = String(req.headers.cookie || '')
@@ -93,9 +94,17 @@ exports.googleCallback = async (req, res) => {
       });
     }
 
-    if (user.deletedAt || !user.isActive || user.isBanned || user.role !== 'candidate') {
+    if (user.deletedAt || user.isBanned || user.role !== 'candidate') {
       return res.redirect(`${clientUrl}/register?googleError=inactive`);
     }
+    if (user.accountDeletionRequestedAt) {
+      if (Date.now() - new Date(user.accountDeletionRequestedAt).getTime() >= ACCOUNT_DELETION_RECOVERY_MS) {
+        return res.redirect(`${clientUrl}/register?googleError=inactive`);
+      }
+      user.accountDeletionRequestedAt = null;
+      user.isActive = true;
+    }
+    if (!user.isActive) return res.redirect(`${clientUrl}/register?googleError=inactive`);
 
     user.lastLogin = new Date();
     const tokens = await issueSessionTokens(user, 'candidate');
@@ -144,7 +153,13 @@ exports.login = async (req, res, next) => {
     return next(new AppError('This account has been deleted.', 403));
   }
 
-  if (!user.isActive) {
+  if (user.accountDeletionRequestedAt) {
+    if (Date.now() - new Date(user.accountDeletionRequestedAt).getTime() >= ACCOUNT_DELETION_RECOVERY_MS) {
+      return next(new AppError('The 30-day account recovery period has expired.', 403));
+    }
+    user.accountDeletionRequestedAt = null;
+    user.isActive = true;
+  } else if (!user.isActive) {
     return next(new AppError('Your account has been deactivated.', 403));
   }
 

@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import {
@@ -37,6 +37,10 @@ export default function InterviewSessionPage() {
   const [completing, setCompleting] = useState(false);
   const [startTime, setStartTime] = useState(Date.now());
   const [elapsed, setElapsed] = useState(0);
+  const [remainingSeconds, setRemainingSeconds] = useState(null);
+  const remainingSecondsRef = useRef(null);
+  const timerExpiredRef = useRef(false);
+  const timerSyncWarningRef = useRef(false);
 
   // Live WebSocket AI Flow
   const [socket, setSocket] = useState(null);
@@ -224,6 +228,34 @@ export default function InterviewSessionPage() {
     return () => clearInterval(timer);
   }, [startTime]);
 
+  useEffect(() => {
+    remainingSecondsRef.current = remainingSeconds;
+  }, [remainingSeconds]);
+
+  useEffect(() => {
+    if (!session?._id || remainingSeconds === null || remainingSeconds <= 0) return undefined;
+    const timer = setTimeout(() => {
+      setRemainingSeconds((value) => value === null ? value : Math.max(0, value - 1));
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [remainingSeconds, session?._id]);
+
+  useEffect(() => {
+    if (!session?._id || remainingSeconds === null) return undefined;
+    const timer = setInterval(() => {
+      sessionAPI.syncState?.(session._id, {
+        currentQuestionIndex: currentIdx,
+        remainingSeconds: remainingSecondsRef.current,
+      }).catch(() => {
+        if (!timerSyncWarningRef.current) {
+          timerSyncWarningRef.current = true;
+          toast.error('Could not save your remaining interview time. Keep this page open and retry your next answer.');
+        }
+      });
+    }, 15000);
+    return () => clearInterval(timer);
+  }, [session?._id, currentIdx, remainingSeconds !== null]);
+
   const formatTime = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 
   useEffect(() => {
@@ -233,6 +265,9 @@ export default function InterviewSessionPage() {
         setInterview(intData.interview);
         const { data: sessData } = await sessionAPI.start(interviewId);
         setSession(sessData.session);
+        setRemainingSeconds(Number.isFinite(sessData.session.remainingSeconds)
+          ? Math.max(0, Math.floor(sessData.session.remainingSeconds))
+          : (intData.interview.durationMinutes || 30) * 60);
         const answersByQuestion = (sessData.session.answers || []).reduce((answers, answer) => {
           const questionId = String(answer.questionId?._id || answer.questionId);
           answers[questionId] = {
@@ -290,7 +325,7 @@ export default function InterviewSessionPage() {
     } catch { /* optional */ }
   }, [session?._id, currentQuestion?._id, answerText]);
 
-  const saveAnswer = useCallback(async (skipped = false) => {
+  const saveAnswer = useCallback(async (skipped = false, { generateFollowUp = true } = {}) => {
     if (!session || !currentQuestion) return { saved: false };
     const isBehavioral = currentQuestion.category === 'behavioral' || currentQuestion.category === 'hr' || currentQuestion.category === 'situational';
     const starAnswer = Object.entries(starParts).filter(([, value]) => value.trim()).map(([key, value]) => `${key}: ${value}`).join('\n');
@@ -307,6 +342,7 @@ export default function InterviewSessionPage() {
         timeTaken,
         skipped,
         currentQuestionIndex: currentIdx,
+        remainingSeconds,
       });
       setSavedAnswers((prev) => ({
         ...prev,
@@ -318,7 +354,7 @@ export default function InterviewSessionPage() {
         },
       }));
       let adaptiveFollowUp = null;
-      if (!skipped && submittedText.trim()) {
+      if (generateFollowUp && !skipped && submittedText.trim()) {
         try {
           const { data } = await sessionAPI.generateFollowUp(session._id, currentQuestion._id);
           adaptiveFollowUp = data.followUp;
@@ -332,7 +368,7 @@ export default function InterviewSessionPage() {
     } finally {
       setSubmitting(false);
     }
-  }, [session, currentQuestion, answerText, starParts, startTime]);
+  }, [session, currentQuestion, answerText, starParts, startTime, currentIdx, remainingSeconds]);
 
   const handleNext = async (skip = false) => {
     const result = await saveAnswer(skip);
@@ -349,7 +385,7 @@ export default function InterviewSessionPage() {
     setQuestionDirection(1);
     setCurrentIdx((i) => {
       const nextIdx = i + 1;
-      sessionAPI.syncState?.(session._id, { currentQuestionIndex: nextIdx }).catch(() => {});
+      sessionAPI.syncState?.(session._id, { currentQuestionIndex: nextIdx, remainingSeconds: remainingSecondsRef.current }).catch(() => {});
       return nextIdx;
     });
     setElapsed(0);
@@ -372,7 +408,7 @@ export default function InterviewSessionPage() {
     setQuestionDirection(-1);
     setCurrentIdx((i) => {
       const prevIdx = i - 1;
-      sessionAPI.syncState?.(session._id, { currentQuestionIndex: prevIdx }).catch(() => {});
+      sessionAPI.syncState?.(session._id, { currentQuestionIndex: prevIdx, remainingSeconds: remainingSecondsRef.current }).catch(() => {});
       return prevIdx;
     });
     setElapsed(0);
@@ -411,6 +447,23 @@ export default function InterviewSessionPage() {
     }
     await completeSession();
   };
+
+  useEffect(() => {
+    if (remainingSeconds !== 0 || !session || loading || timerExpiredRef.current) return;
+    timerExpiredRef.current = true;
+    const finishTimedInterview = async () => {
+      toast('Time is up. Your saved answers are being submitted.');
+      if (hasCurrentAnswer) {
+        const result = await saveAnswer(false, { generateFollowUp: false });
+        if (!result.saved) {
+          timerExpiredRef.current = false;
+          return;
+        }
+      }
+      await completeSession();
+    };
+    finishTimedInterview();
+  }, [remainingSeconds, session, loading, hasCurrentAnswer, saveAnswer]);
 
   if (loading) {
     return (
@@ -452,6 +505,11 @@ export default function InterviewSessionPage() {
           <div aria-label={`Question time ${formatTime(elapsed)}`} className="cp-session-timer flex items-center gap-1.5 text-sm bg-surface px-3 py-1.5 rounded-lg border border-surface-border">
             <Clock className="w-4 h-4 text-brand-400" />
             <span aria-live="off" className="text-white font-mono">{formatTime(elapsed)}</span>
+          </div>
+          <div aria-label={`Time remaining ${formatTime(remainingSeconds || 0)}`} className="cp-session-timer flex items-center gap-1.5 text-sm bg-surface px-3 py-1.5 rounded-lg border border-surface-border">
+            <Clock className="w-4 h-4 text-amber-400" />
+            <span className="text-slate-400">Left</span>
+            <span aria-live="off" className="text-white font-mono">{formatTime(remainingSeconds || 0)}</span>
           </div>
           <span className="text-sm text-slate-400" aria-label={`Question ${currentIdx + 1} of ${totalQuestions}`}>{currentIdx + 1} / {totalQuestions}</span>
         </div>

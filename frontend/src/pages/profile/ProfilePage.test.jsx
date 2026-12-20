@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
 import ProfilePage from './ProfilePage';
 
 const profile = {
@@ -69,7 +70,7 @@ describe('candidate profile workspace', () => {
 
   it('supports keyboard navigation across profile tabs', async () => {
     const user = userEvent.setup();
-    render(<ProfilePage />);
+    render(<MemoryRouter><ProfilePage /></MemoryRouter>);
 
     const overviewTab = await screen.findByRole('tab', { name: 'Overview' });
     overviewTab.focus();
@@ -81,7 +82,7 @@ describe('candidate profile workspace', () => {
 
   it('closes the profile preview with Escape and returns focus to its trigger', async () => {
     const user = userEvent.setup();
-    render(<ProfilePage />);
+    render(<MemoryRouter><ProfilePage /></MemoryRouter>);
 
     const previewButton = await screen.findByRole('button', { name: 'Preview' });
     await user.click(previewButton);
@@ -95,7 +96,7 @@ describe('candidate profile workspace', () => {
 
   it('saves the profile through the existing API', async () => {
     const user = userEvent.setup();
-    render(<ProfilePage />);
+    render(<MemoryRouter><ProfilePage /></MemoryRouter>);
     await screen.findByRole('heading', { name: 'Your professional story' });
     await user.click(screen.getByRole('button', { name: /save changes/i }));
 

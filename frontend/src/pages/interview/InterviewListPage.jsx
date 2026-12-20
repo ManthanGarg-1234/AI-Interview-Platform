@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
-import { Plus, Briefcase, Clock, Trash2, Play, ChevronRight, Search, Filter } from 'lucide-react';
+import { Plus, Briefcase, Clock, Trash2, Play, ChevronRight, Search, Loader2 } from 'lucide-react';
 import { interviewAPI } from '@/services/api';
 import toast from 'react-hot-toast';
 import { ConfirmationDialog, PageHeader } from '@/components/ui';
@@ -22,13 +22,19 @@ const GEN_MAP = {
 
 export default function InterviewListPage() {
   const reducedMotion = useReducedMotion();
+  const navigate = useNavigate();
   const [interviews, setInterviews] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [deleting, setDeleting] = useState(null);
+  const [retrying, setRetrying] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
 
   useEffect(() => {
+    try {
+      sessionStorage.removeItem('cp-interview-creation-request');
+      sessionStorage.removeItem('cp-interview-creation-form');
+    } catch { /* session storage is optional */ }
     interviewAPI.getAll()
       .then(({ data }) => setInterviews(data.interviews || []))
       .catch(() => toast.error('Failed to load interviews'))
@@ -48,6 +54,26 @@ export default function InterviewListPage() {
     } finally {
       setDeleting(null);
       setDeleteTarget(null);
+    }
+  };
+
+  const handleRetryGeneration = async (interviewId) => {
+    if (retrying) return;
+    setRetrying(interviewId);
+    setInterviews((previous) => previous.map((interview) => interview._id === interviewId
+      ? { ...interview, generationStatus: 'generating', generationError: null }
+      : interview));
+    try {
+      await interviewAPI.generateQuestions(interviewId);
+      navigate(`/interviews/${interviewId}/session`);
+    } catch (err) {
+      const message = err.response?.data?.message || 'Question generation failed. Please retry.';
+      setInterviews((previous) => previous.map((interview) => interview._id === interviewId
+        ? { ...interview, generationStatus: 'failed', generationError: message }
+        : interview));
+      toast.error(message);
+    } finally {
+      setRetrying(null);
     }
   };
 
@@ -108,6 +134,7 @@ export default function InterviewListPage() {
             const statusInfo = STATUS_MAP[interview.status] || STATUS_MAP.draft;
             const genInfo = GEN_MAP[interview.generationStatus] || GEN_MAP.pending;
             const canStart = interview.status === 'ready';
+            const canRetryGeneration = ['pending', 'failed'].includes(interview.generationStatus) && interview.status === 'draft';
 
             return (
               <motion.div
@@ -135,6 +162,11 @@ export default function InterviewListPage() {
                       {interview.company && (
                         <p className="text-slate-400 text-sm">{interview.company}</p>
                       )}
+                      {interview.generationStatus === 'failed' && (
+                        <p className="mt-2 text-sm text-red-300" role="status">
+                          {interview.generationError || 'Question generation failed. Your draft is saved and can be retried.'}
+                        </p>
+                      )}
                       <div className="flex items-center gap-4 mt-2 text-xs text-slate-500">
                         <span className="capitalize">{interview.experienceLevel} level</span>
                         <span>•</span>
@@ -156,7 +188,17 @@ export default function InterviewListPage() {
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
-                    {canStart ? (
+                    {canRetryGeneration ? (
+                      <button
+                        type="button"
+                        onClick={() => handleRetryGeneration(interview._id)}
+                        disabled={Boolean(retrying)}
+                        className="btn-primary disabled:opacity-60"
+                      >
+                        {retrying === interview._id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
+                        {retrying === interview._id ? 'Retrying...' : 'Retry generation'}
+                      </button>
+                    ) : canStart ? (
                       <Link to={`/interviews/${interview._id}/session`} className="btn-primary">
                         <Play className="w-4 h-4" /> Start
                       </Link>

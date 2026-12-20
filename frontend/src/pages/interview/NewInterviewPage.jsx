@@ -52,6 +52,17 @@ const INTERVIEWER_PERSONALITIES = [
 export default function NewInterviewPage() {
   const reducedMotion = useReducedMotion();
   const navigate = useNavigate();
+  const [creationRequestId, setCreationRequestId] = useState(() => {
+    try {
+      const savedId = sessionStorage.getItem('cp-interview-creation-request');
+      if (savedId) return savedId;
+      const newId = crypto.randomUUID();
+      sessionStorage.setItem('cp-interview-creation-request', newId);
+      return newId;
+    } catch {
+      return crypto.randomUUID();
+    }
+  });
   const [step, setStep] = useState(0);
   const [stepDirection, setStepDirection] = useState(1);
   const [resumes, setResumes] = useState([]);
@@ -65,6 +76,8 @@ export default function NewInterviewPage() {
   const [durationMinutes, setDurationMinutes] = useState(30);
   const [interviewLanguage, setInterviewLanguage] = useState('English');
   const [explanationLanguage, setExplanationLanguage] = useState('English');
+  const [createdInterviewId, setCreatedInterviewId] = useState(null);
+  const [generationError, setGenerationError] = useState('');
   const [isCreating, setIsCreating] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
 
@@ -76,6 +89,15 @@ export default function NewInterviewPage() {
   const jobDescription = watch('jobDescription');
   const company = watch('company');
   const numberOfQuestions = watch('numberOfQuestions');
+
+  const rotateCreationRequestId = () => {
+    const nextRequestId = crypto.randomUUID();
+    setCreationRequestId(nextRequestId);
+    try {
+      sessionStorage.setItem('cp-interview-creation-request', nextRequestId);
+      sessionStorage.removeItem('cp-interview-creation-form');
+    } catch { /* session storage is optional */ }
+  };
 
   useEffect(() => {
     Promise.all([resumeAPI.getAll(), userAPI.getProfile()]).then(([resumeData, profileData]) => {
@@ -95,30 +117,56 @@ export default function NewInterviewPage() {
   };
 
   const onSubmit = async (formData) => {
+    if (isCreating || isGenerating) return;
     setIsCreating(true);
+    setGenerationError('');
     try {
       await userAPI.updateLanguagePreferences({ interviewLanguage, explanationLanguage }).catch(() => {});
-      // Step 1: Create interview
-      const { data: createData } = await interviewAPI.create({
-        ...formData,
-        experienceLevel,
-        questionTypes: selectedTypes,
-        resumeId: selectedResume,
-        difficulty, interviewMode, interviewerPersonality, adaptiveDifficultyEnabled,
-        durationMinutes, interviewLanguage, explanationLanguage,
-      });
-      const interviewId = createData.interview._id;
+      let interviewId = createdInterviewId;
+      if (!interviewId) {
+        const createPayload = {
+          ...formData,
+          experienceLevel,
+          questionTypes: selectedTypes,
+          resumeId: selectedResume,
+          difficulty, interviewMode, interviewerPersonality, adaptiveDifficultyEnabled,
+          durationMinutes, interviewLanguage, explanationLanguage,
+        };
+        let requestId = creationRequestId;
+        try {
+          const currentForm = JSON.stringify(createPayload);
+          const previousForm = sessionStorage.getItem('cp-interview-creation-form');
+          if (previousForm && previousForm !== currentForm) {
+            requestId = crypto.randomUUID();
+            setCreationRequestId(requestId);
+            sessionStorage.setItem('cp-interview-creation-request', requestId);
+          }
+          sessionStorage.setItem('cp-interview-creation-form', currentForm);
+        } catch { /* the backend request still works without session storage */ }
+        const { data: createData } = await interviewAPI.create({ ...createPayload, creationRequestId: requestId });
+        interviewId = createData.interview._id;
+        setCreatedInterviewId(interviewId);
+        if (createData.interview.generationStatus === 'generated' || createData.interview.questions?.length) {
+          setCreatedInterviewId(null);
+          rotateCreationRequestId();
+          navigate(`/interviews/${interviewId}/session`);
+          return;
+        }
+      }
 
-      // Step 2: Generate questions
       setIsGenerating(true);
       toast.loading('AI is generating your questions...', { id: 'gen' });
 
       await interviewAPI.generateQuestions(interviewId);
 
+      setCreatedInterviewId(null);
+      rotateCreationRequestId();
       toast.success('Questions are ready. Your interview is starting.', { id: 'gen' });
       navigate(`/interviews/${interviewId}/session`);
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to create interview', { id: 'gen' });
+      const message = err.response?.data?.message || 'Interview setup failed. Please try again.';
+      setGenerationError(message);
+      toast.error(message, { id: 'gen' });
     } finally {
       setIsCreating(false);
       setIsGenerating(false);
@@ -394,6 +442,12 @@ export default function NewInterviewPage() {
         </AnimatePresence>
 
         {/* Navigation */}
+        {generationError && (
+          <p className="mt-4 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-200" role="alert">
+            {generationError}
+            {createdInterviewId && <span className="block mt-1 text-red-100/80">Your interview draft and original settings are saved. Retry generation without creating another draft.</span>}
+          </p>
+        )}
         <div className="cp-setup-actions flex items-center justify-between mt-6">
           <button type="button" onClick={() => { setStepDirection(-1); setStep((s) => s - 1); }} disabled={step === 0}
             className="btn-secondary disabled:opacity-30">
@@ -409,7 +463,7 @@ export default function NewInterviewPage() {
             <button type="submit" disabled={isCreating || isGenerating} className="btn-primary">
               {isCreating || isGenerating
                 ? <><Loader2 className="w-4 h-4 animate-spin" /> {isGenerating ? 'Generating...' : 'Creating...'}</>
-                : <><Sparkles className="w-4 h-4" /> Generate & Start</>}
+                : <><Sparkles className="w-4 h-4" /> {createdInterviewId ? 'Retry generation' : 'Generate & Start'}</>}
             </button>
           )}
         </div>

@@ -632,6 +632,10 @@ export default function LandingPage() {
           <p className="text-xs text-ink-muted">
             © {new Date().getFullYear()} HirePulseAI. Structured interview preparation.
           </p>
+          <nav aria-label="Legal" className="flex items-center gap-4 text-xs text-ink-muted">
+            <Link to="/privacy" className="hover:text-ink">Privacy</Link>
+            <Link to="/terms" className="hover:text-ink">Terms</Link>
+          </nav>
         </div>
       </footer>
     </div>

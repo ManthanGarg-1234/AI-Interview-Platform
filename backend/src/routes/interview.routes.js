@@ -34,6 +34,7 @@ const createValidation = [
   body('questionTypes').optional().isArray({ min: 1, max: 5 }),
   body('questionTypes.*').optional().isIn(['technical', 'behavioral', 'situational', 'hr', 'culture_fit']),
   body('resumeId').optional({ nullable: true }).isMongoId(),
+  body('creationRequestId').optional().isUUID(),
 ];
 
 router.use(protect, restrictTo('candidate'));

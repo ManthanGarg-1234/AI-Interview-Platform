@@ -59,6 +59,7 @@ describe('Auth hardening, upload validation, and AI provider resilience', () => 
     User.findOne.mockReturnValue({
       select: jest.fn().mockResolvedValue(admin),
     });
+
     const next = jest.fn();
 
     await login(
@@ -71,6 +72,30 @@ describe('Auth hardening, upload validation, and AI provider resilience', () => 
       statusCode: 403,
       message: expect.stringMatching(/admin portal/i),
     }));
+  });
+
+  test('candidate login restores an account during the 30-day deletion recovery window', async () => {
+    const candidate = {
+      _id: 'candidate-1',
+      email: 'candidate@example.com',
+      role: 'candidate',
+      isActive: false,
+      isBanned: false,
+      deletedAt: null,
+      accountDeletionRequestedAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000),
+      refreshTokens: [],
+      comparePassword: jest.fn().mockResolvedValue(true),
+      save: jest.fn().mockResolvedValue(undefined),
+    };
+    User.findOne.mockReturnValue({ select: jest.fn().mockResolvedValue(candidate) });
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn(), cookie: jest.fn() };
+
+    await login({ body: { email: candidate.email, password: 'Password1!' } }, res, jest.fn());
+
+    expect(candidate.accountDeletionRequestedAt).toBeNull();
+    expect(candidate.isActive).toBe(true);
+    expect(candidate.save).toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(200);
   });
 
   test('uploadResume rejects files whose magic bytes do not match PDF', async () => {

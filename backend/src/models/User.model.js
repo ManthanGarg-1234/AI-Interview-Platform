@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 
-const linkSchema = new mongoose.Schema({ platform: { type: String, trim: true, maxlength: 40 }, label: { type: String, trim: true, maxlength: 80 }, url: { type: String, trim: true, maxlength: 500 }, username: { type: String, trim: true, maxlength: 80 }, visibility: { type: String, enum: ['private', 'recruiter', 'public'], default: 'private' }, status: { type: String, enum: ['added'], default: 'added' } }, { _id: true });
+const linkSchema = new mongoose.Schema({ platform: { type: String, trim: true, maxlength: 40 }, label: { type: String, trim: true, maxlength: 80 }, url: { type: String, trim: true, maxlength: 500 }, username: { type: String, trim: true, maxlength: 80 }, profileEvidence: { type: String, trim: true, maxlength: 5000, default: '' }, visibility: { type: String, enum: ['private', 'recruiter', 'public'], default: 'private' }, status: { type: String, enum: ['added'], default: 'added' } }, { _id: true });
 const projectSchema = new mongoose.Schema({ title: { type: String, trim: true, maxlength: 120 }, shortDescription: { type: String, trim: true, maxlength: 300 }, description: { type: String, trim: true, maxlength: 4000 }, category: { type: String, trim: true, maxlength: 60 }, technologies: [{ type: String, trim: true, maxlength: 50 }], role: { type: String, trim: true, maxlength: 100 }, teamSize: Number, startDate: Date, completionDate: Date, repositoryUrl: String, liveUrl: String, documentationUrl: String, imageUrl: String, features: [{ type: String, trim: true, maxlength: 300 }], challenges: String, contribution: String, status: { type: String, enum: ['Completed', 'In Progress', 'Archived'], default: 'Completed' }, visibility: { type: String, enum: ['private', 'recruiter', 'public'], default: 'private' }, featured: { type: Boolean, default: false }, order: { type: Number, default: 0 } }, { _id: true });
 const educationSchema = new mongoose.Schema({ institution: String, degree: String, specialization: String, startYear: Number, graduationYear: Number, currentYear: String, grade: String, coursework: [String] }, { _id: true });
 const experienceSchema = new mongoose.Schema({ type: { type: String, enum: ['Internship', 'Full-time', 'Freelance', 'Research', 'Open source', 'Volunteer'], default: 'Internship' }, organization: String, role: String, startDate: Date, endDate: Date, description: String, responsibilities: [String], technologies: [String], achievements: [String] }, { _id: true });
@@ -132,6 +132,10 @@ const userSchema = new mongoose.Schema(
       default: null,
       index: true,
     },
+    accountDeletionRequestedAt: {
+      type: Date,
+      default: null,
+    },
     suspendedReason: {
       type: String,
       default: '',
@@ -185,6 +189,7 @@ const userSchema = new mongoose.Schema(
 );
 
 userSchema.index({ isBanned: 1, xp: -1, streakCount: -1 });
+userSchema.index({ role: 1, accountDeletionRequestedAt: 1 });
 
 userSchema.virtual('resumes', {
   ref: 'Resume',

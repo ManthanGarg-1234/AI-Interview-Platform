@@ -30,6 +30,7 @@ const interviewSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    creationRequestId: { type: String, trim: true, select: false },
     resumeId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Resume',
@@ -91,6 +92,11 @@ const interviewSchema = new mongoose.Schema(
     },
   },
   { timestamps: true }
+);
+
+interviewSchema.index(
+  { userId: 1, creationRequestId: 1 },
+  { unique: true, partialFilterExpression: { creationRequestId: { $type: 'string' } } },
 );
 
 module.exports = mongoose.model('Interview', interviewSchema);
