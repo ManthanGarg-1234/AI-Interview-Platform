@@ -132,6 +132,8 @@ Please follow these guidelines:
 - Avoid unnecessary comments.
 - Follow the existing project structure.
 - Format code before committing.
+- Add explicit types for new and changed TypeScript code.
+- Run `npm run typecheck` from the repository root before submitting.
 
 ---
 

@@ -86,6 +86,7 @@ The retrieval layer uses LangChain text splitters and OpenAI embeddings. The cur
 
 ### Backend
 
+- TypeScript with strict type checking
 - Node.js 18+ and Express
 - MongoDB with Mongoose
 - Groq SDK for parsing, question generation, evaluation, and follow-ups
@@ -98,6 +99,7 @@ The retrieval layer uses LangChain text splitters and OpenAI embeddings. The cur
 
 ### Frontend
 
+- TypeScript with strict type checking
 - React 18 and Vite
 - React Router
 - Zustand and TanStack React Query
@@ -116,9 +118,9 @@ The retrieval layer uses LangChain text splitters and OpenAI embeddings. The cur
 AI-Interviewer/
 ├── backend/
 │   ├── src/
-│   │   ├── app.js                 Express app, middleware, and API routes
-│   │   ├── server.js              HTTP and Socket.IO bootstrap
-│   │   ├── socket.js              Real-time interview events
+│   │   ├── app.ts                 Express app, middleware, and API routes
+│   │   ├── server.ts              HTTP and Socket.IO bootstrap
+│   │   ├── socket.ts              Real-time interview events
 │   │   ├── config/                Database, AI, storage, cache, and logging
 │   │   ├── controllers/           User and admin request handlers
 │   │   ├── middleware/            Auth, validation, uploads, errors, logging
@@ -129,7 +131,7 @@ AI-Interviewer/
 │   └── package.json
 ├── frontend/
 │   ├── src/
-│   │   ├── App.jsx                Route tree and route guards
+│   │   ├── App.tsx                Route tree and route guards
 │   │   ├── components/            Candidate and admin UI components
 │   │   ├── context/               Application and admin context
 │   │   ├── hooks/                 Reusable React hooks
@@ -315,14 +317,17 @@ Individual write and destructive operations are protected by admin permissions; 
 | `npm run dev:backend` | Run backend with Nodemon |
 | `npm run dev:frontend` | Run Vite development server |
 | `npm start` | Start the backend |
+| `npm run typecheck` | Type-check the backend and frontend |
+| `npm run build` | Build the backend and frontend |
 
 ### Backend
 
 | Command | Description |
 |---|---|
-| `npm run dev` | Start with Nodemon |
+| `npm run dev` | Start the TypeScript development server |
 | `npm start` | Start production server |
-| `npm run build` | Backend no-op build check |
+| `npm run build` | Compile the backend TypeScript |
+| `npm run typecheck` | Type-check the backend |
 | `npm test` | Run Jest |
 
 ### Frontend
@@ -331,6 +336,7 @@ Individual write and destructive operations are protected by admin permissions; 
 |---|---|
 | `npm run dev` | Start Vite |
 | `npm run build` | Create a production bundle |
+| `npm run typecheck` | Type-check the frontend |
 | `npm run preview` | Preview the production bundle |
 | `npm run lint` | Run ESLint |
 
@@ -345,7 +351,7 @@ Individual write and destructive operations are protected by admin permissions; 
 - The chunk-preview route is intended for development diagnostics and should be restricted or removed before production.
 - The admin payment area currently exposes administrative payment views and mock/fallback data rather than a complete payment processor integration.
 - Socket.IO event authorization should be reviewed before exposing live interview sessions to untrusted clients.
-- Review [`backend/src/scripts/seedAdmin.js`](backend/src/scripts/seedAdmin.js) before use and replace any default administrative credentials.
+- Review [`backend/src/scripts/seedAdmin.ts`](backend/src/scripts/seedAdmin.ts) before use and replace any default administrative credentials.
 
 ## Security
 
