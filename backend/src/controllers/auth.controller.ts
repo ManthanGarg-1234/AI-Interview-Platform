@@ -186,7 +186,7 @@ exports.refreshToken = async (req: ExpressRequest, res: ExpressResponse, next: E
   try {
     const { accessToken, refreshToken: nextRefreshToken } = await rotateRefreshToken(refreshToken, 'candidate', req);
     setAuthCookies(res, { accessToken, refreshToken: nextRefreshToken });
-    res.status(200).json({ success: true, accessToken, refreshToken: nextRefreshToken });
+    res.status(200).json({ success: true });
   } catch (err) {
     return next(err);
   }

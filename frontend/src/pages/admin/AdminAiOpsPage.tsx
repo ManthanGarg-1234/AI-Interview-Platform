@@ -6,6 +6,8 @@ import {
   getAdminPlatformHealth,
   getAdminBackgroundJobs,
   retryAdminSessionEvaluation,
+  getAdminNotificationHealth,
+  retryAdminBackgroundJob,
 } from '@/services/admin.service';
 import { getApiErrorMessage } from '@/lib/apiError';
 
@@ -36,6 +38,9 @@ interface AiOps {
   };
   failedSessions: FailedSession[];
   failedResumes: FailedResume[];
+  provider?: string;
+  dateAnalytics?: Record<string, { requests: number; failures: number; inputTokens: number; outputTokens: number; estimatedCostUsd: number; latencyMs: number }>;
+  featureAnalytics?: Record<string, { requests: number; failures: number; inputTokens: number; outputTokens: number; estimatedCostUsd: number; latencyMs: number }>;
 }
 
 interface PlatformHealth {
@@ -57,6 +62,10 @@ interface BackgroundJobs {
   }>;
   counts: Record<string, number>;
 }
+interface NotificationHealth {
+  counts?: Record<string, number>;
+  recentDeliveries?: Array<{ _id: string; type: string; deliveryStatus: string; emailStatus: string; attempts: number; lastError?: string }>;
+}
 
 export default function AdminAiOpsPage() {
   const [ops, setOps] = useState<AiOps | null>(null);
@@ -65,18 +74,21 @@ export default function AdminAiOpsPage() {
   const [jobStatus, setJobStatus] = useState('all');
   const [loading, setLoading] = useState(true);
   const [retryingId, setRetryingId] = useState('');
+  const [notificationHealth, setNotificationHealth] = useState<NotificationHealth | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [aiOps, platformHealth, jobsRes] = await Promise.all([
+      const [aiOps, platformHealth, jobsRes, notificationRes] = await Promise.all([
         getAdminAiOps(),
         getAdminPlatformHealth(),
         getAdminBackgroundJobs({ status: jobStatus }),
+        getAdminNotificationHealth(),
       ]);
       setOps(aiOps);
       setHealth(platformHealth);
       setJobData(jobsRes || { jobs: [], counts: {} });
+      setNotificationHealth(notificationRes || null);
     } catch {
       toast.error('Failed to load AI operations telemetry.');
     } finally {
@@ -94,6 +106,19 @@ export default function AdminAiOpsPage() {
       loadData();
     } catch (err) {
       toast.error(getApiErrorMessage(err, 'Unable to retry evaluation.'));
+    } finally {
+      setRetryingId('');
+    }
+  };
+
+  const handleJobRetry = async (jobId: string) => {
+    setRetryingId(jobId);
+    try {
+      await retryAdminBackgroundJob(jobId);
+      toast.success('Background job re-queued safely.');
+      loadData();
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Unable to retry background job.'));
     } finally {
       setRetryingId('');
     }
@@ -141,6 +166,33 @@ export default function AdminAiOpsPage() {
         </div>
       </div>
 
+      {(ops?.featureAnalytics || ops?.dateAnalytics) && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="card p-5">
+            <h2 className="font-display text-base font-bold text-ink">Feature-wise AI Usage</h2>
+            <div className="mt-3 space-y-2">
+              {Object.entries(ops.featureAnalytics || {}).slice(0, 12).map(([feature, value]) => (
+                <div key={feature} className="flex items-center justify-between gap-3 rounded-lg border border-[rgb(var(--cp-border))] p-2 text-xs">
+                  <span className="font-medium text-ink">{feature}</span>
+                  <span className="text-ink-muted">{value.requests} requests · {value.failures} failures · ${value.estimatedCostUsd.toFixed(4)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="card p-5">
+            <h2 className="font-display text-base font-bold text-ink">Date-wise AI Usage</h2>
+            <div className="mt-3 space-y-2">
+              {Object.entries(ops.dateAnalytics || {}).slice(-30).map(([date, value]) => (
+                <div key={date} className="flex items-center justify-between gap-3 rounded-lg border border-[rgb(var(--cp-border))] p-2 text-xs">
+                  <span className="font-medium text-ink">{date}</span>
+                  <span className="text-ink-muted">{value.requests} requests · {(value.inputTokens + value.outputTokens).toLocaleString()} tokens · ${value.estimatedCostUsd.toFixed(4)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       {health && (
         <div className="card p-5">
           <h2 className="flex items-center gap-2 font-display text-base font-bold text-ink">
@@ -152,6 +204,26 @@ export default function AdminAiOpsPage() {
             <div><span className="text-ink-muted">Socket Connections:</span> <span className="font-semibold text-ink">{health.socket?.activeConnections ?? 0}</span></div>
             <div><span className="text-ink-muted">Pending Evals:</span> <span className="font-semibold text-ink">{health.queues?.pendingEvaluations ?? 0}</span></div>
           </div>
+        </div>
+      )}
+
+      {notificationHealth && (
+        <div className="card p-5">
+          <h2 className="font-display text-base font-bold text-ink">Notification Delivery</h2>
+          <p className="mt-2 text-xs text-ink-muted">
+            Pending: {notificationHealth.counts?.pending || 0} · Sent: {notificationHealth.counts?.sent || 0} · Failed: {notificationHealth.counts?.failed || 0} · Partial: {notificationHealth.counts?.partial || 0}
+          </p>
+          {(notificationHealth.recentDeliveries || []).length > 0 && (
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              {notificationHealth.recentDeliveries?.slice(0, 6).map((item) => (
+                <div key={item._id} className="rounded-lg border border-[rgb(var(--cp-border))] p-3 text-xs">
+                  <p className="font-semibold text-ink">{item.type}</p>
+                  <p className="text-ink-muted">{item.deliveryStatus} · email: {item.emailStatus} · attempts: {item.attempts}</p>
+                  {item.lastError && <p className="mt-1 truncate text-red-500">{item.lastError}</p>}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -190,6 +262,7 @@ export default function AdminAiOpsPage() {
                   <th className="py-2 pr-3 font-semibold">Attempts</th>
                   <th className="py-2 pr-3 font-semibold">Updated</th>
                   <th className="py-2 font-semibold">Last Error</th>
+                  <th className="py-2 pl-3 font-semibold">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[rgb(var(--cp-border))]">
@@ -204,6 +277,13 @@ export default function AdminAiOpsPage() {
                       {job.updatedAt ? new Date(job.updatedAt).toLocaleString() : '—'}
                     </td>
                     <td className="py-2.5 max-w-xs truncate text-ink-muted">{job.lastError || '—'}</td>
+                    <td className="py-2.5 pl-3">
+                      {['failed', 'dead_letter'].includes(job.status) && (
+                        <button type="button" onClick={() => handleJobRetry(job._id)} disabled={retryingId === job._id} className="btn-secondary h-7 px-2 text-[10px]">
+                          {retryingId === job._id ? 'Retrying...' : 'Retry'}
+                        </button>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

@@ -69,4 +69,23 @@ describe('resumeAtsEngine.service', () => {
 
     expect(result.matchedRequirements).toHaveLength(0);
   });
+
+  test('provides section analysis and weak bullets without inventing achievements', () => {
+    const result = analyzeResumeAgainstJd({
+      resumeText: `
+        Summary
+        EXPERIENCE
+        - Responsible for maintaining APIs
+        SKILLS
+        JavaScript
+      `,
+      jobDescription: 'Required: JavaScript and Node.js. Preferred: Docker.',
+      jobTitle: 'JavaScript Developer',
+    });
+
+    expect(result.sectionAnalysis).toBeDefined();
+    expect(result.weakResumeBullets.length).toBeGreaterThan(0);
+    expect(result.formattingIssues).toBeInstanceOf(Array);
+    expect(result.recommendationExplanation).toMatch(/no employment experience|no .*achievements|not invented/i);
+  });
 });

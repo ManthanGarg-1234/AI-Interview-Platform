@@ -15,6 +15,12 @@ const practiceProgressSchema = new mongoose.Schema({
   isCorrect: { type: Boolean, default: null },
   attemptCount: { type: Number, default: 0, min: 0 },
   evaluationType: { type: String, enum: ['none', 'objective', 'self_report'], default: 'none' },
+  mistakeClassification: {
+    type: String,
+    enum: ['none', 'conceptual', 'implementation', 'off_by_one', 'edge_case', 'complexity', 'time_management', 'unknown'],
+    default: 'none',
+  },
+  attemptHistory: { type: [mongoose.Schema.Types.Mixed], default: [] },
   selfAssessment: { type: String, enum: ['confident', 'unsure', 'needs_review', null], default: null },
   answerRevealed: { type: Boolean, default: false },
   answeredAt: { type: Date, default: null },

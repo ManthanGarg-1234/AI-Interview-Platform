@@ -8,6 +8,7 @@ const { registerJobHandler } = require('./jobQueue.service');
 const { evaluatePendingAnswers } = require('./sessionEvaluationQueue');
 const { sendNotification } = require('./notification.service');
 const { recordAuditEvent } = require('./audit.service');
+const NotificationController = require('../controllers/notification.controller');
 
 type NotificationDispatchPayload = {
   userId?: string | Types.ObjectId;
@@ -15,6 +16,7 @@ type NotificationDispatchPayload = {
     | 'follow_up_reminder'
     | 'upcoming_interview'
     | 'deadline_alert'
+    | 'preparation_reminder'
     | 'interview_created'
     | 'evaluation_completed'
     | 'resume_parsed'
@@ -74,6 +76,11 @@ const registerAllJobHandlers = () => {
 
   registerJobHandler('notification_dispatch', async (payload: Record<string, unknown> = {}) => {
     await sendNotification(payload as NotificationDispatchPayload);
+  });
+  registerJobHandler('application_reminder_sync', async (_payload: Record<string, unknown> = {}) => {
+    if (typeof NotificationController.syncAllApplicationNotifications === 'function') {
+      await NotificationController.syncAllApplicationNotifications();
+    }
   });
 };
 

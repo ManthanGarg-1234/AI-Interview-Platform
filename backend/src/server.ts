@@ -14,14 +14,18 @@ const initSocket = require('./socket');
 const { validateJwtConfiguration } = require('./utils/jwt.utils');
 const { validateEncryptionConfig } = require('./utils/crypto.utils');
 const { registerAllJobHandlers } = require('./services/jobHandlers');
+const { validateEnvironment } = require('./config/env');
 const { startJobWorker, stopJobWorker } = require('./services/jobQueue.service');
 const { startAccountDeletionPurgeWorker, stopAccountDeletionPurgeWorker } = require('./services/accountDeletion.service');
+const { enqueueJob } = require('./services/jobQueue.service');
 
 const PORT = process.env.PORT || 5000;
 
 let server: Server | null = null;
+let reminderTimer: ReturnType<typeof setInterval> | null = null;
 
 async function startServer() {
+  validateEnvironment();
   validateJwtConfiguration();
   validateEncryptionConfig();
   const dbConnected = await connectDB();
@@ -31,15 +35,28 @@ async function startServer() {
     registerAllJobHandlers();
     startJobWorker();
     startAccountDeletionPurgeWorker();
+    const enqueueReminderSync = () => {
+      enqueueJob({
+        type: 'application_reminder_sync',
+        payload: {},
+        idempotencyKey: `application-reminder-sync:${new Date().toISOString().slice(0, 16)}`,
+        maxAttempts: 3,
+      }).catch(() => {});
+    };
+    enqueueReminderSync();
+    reminderTimer = setInterval(enqueueReminderSync, 5 * 60 * 1000);
   }
 
   if (isRedisEnabled()) {
     await connectRedis();
   }
 
-  server = app.listen(PORT, () => {
+  const httpServer = app.listen(PORT, () => {
     logger.info(`Server running in [${process.env.NODE_ENV || 'development'}] mode on port ${PORT}`);
   });
+  httpServer.requestTimeout = 30 * 1000;
+  httpServer.headersTimeout = 35 * 1000;
+  server = httpServer;
 
   initSocket(server);
   return server;
@@ -47,6 +64,10 @@ async function startServer() {
 
 const shutdown = (signal: string, exitCode = 0) => {
   logger.info(`${signal} received. Shutting down gracefully...`);
+  if (reminderTimer) {
+    clearInterval(reminderTimer);
+    reminderTimer = null;
+  }
   stopJobWorker();
   stopAccountDeletionPurgeWorker();
   const finish = async () => {

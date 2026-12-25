@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import {
   Trophy, ClipboardList, TrendingUp, Star, Plus, ChevronRight,
   Clock, Building2, Code2, CheckCircle2, CalendarPlus, ArrowRight, Globe,
+  Network, Github, BookOpen, Boxes,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { userAPI, sessionAPI } from '@/services/api';
@@ -761,6 +762,10 @@ export default function DashboardPage() {
             { to: '/resumes', icon: ClipboardList, label: 'Resume & ATS', desc: 'Upload PDF and check role fit' },
             { to: '/sessions', icon: TrendingUp, label: 'Session History', desc: 'Compare past scores & feedback' },
             { to: '/student/coding-practice', icon: Code2, label: 'Coding Practice', desc: 'Solve DSA, SQL, and CS sets' },
+            { to: '/system-design', icon: Network, label: 'System Design Studio', desc: 'Build and evaluate architectures' },
+            { to: '/github', icon: Github, label: 'GitHub Portfolio', desc: 'Analyze selected repositories' },
+            { to: '/story-bank', icon: BookOpen, label: 'STAR Story Bank', desc: 'Prepare behavioral experiences' },
+            { to: '/preparation-packs', icon: Boxes, label: 'Role Packs', desc: 'Personalized role preparation' },
           ].map(({ to, icon: Icon, label, desc }) => (
             <Link
               key={to}

@@ -106,6 +106,9 @@ const {
   exportAuditLogs,
   getBackgroundJobs,
   getNotificationHealth,
+  getAdminAssessments,
+  getAdminApplications,
+  retryBackgroundJob,
 } = require('../controllers/adminOps.controller');
 
 // ── Admin Auth (public) ───────────────────────────────────────────
@@ -139,6 +142,10 @@ router.delete('/interviews/:id', requirePermission('delete:templates'), deleteIn
 // ── Sessions ──────────────────────────────────────────────────────
 router.get('/sessions', requirePermission('view:analytics'), getAllSessions);
 router.delete('/sessions/:id', requirePermission('delete:templates'), deleteSession);
+
+// ── Assessments & Applications ────────────────────────────────────
+router.get('/assessments', requirePermission('view:analytics'), getAdminAssessments);
+router.get('/applications', requirePermission('view:analytics'), getAdminApplications);
 
 // ── Resumes ───────────────────────────────────────────────────────
 router.get('/resumes', requirePermission('view:users'), getAllResumes);
@@ -195,6 +202,7 @@ router.get('/ai-ops', requirePermission('view:analytics'), getAiOperations);
 router.post('/sessions/:id/retry-evaluation', requirePermission('update:prompts'), adminRetrySessionEvaluation);
 router.get('/health', requirePermission('view:analytics'), getPlatformHealth);
 router.get('/jobs', requirePermission('view:analytics'), getBackgroundJobs);
+router.post('/jobs/:id/retry', requirePermission('update:settings'), retryBackgroundJob);
 router.get('/notifications/health', requirePermission('view:analytics'), getNotificationHealth);
 router.get('/search', globalAdminSearch);
 

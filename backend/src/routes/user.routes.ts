@@ -21,6 +21,8 @@ const {
   updatePreparationPlan,
   exportMyData,
   requestAccountDeletion,
+  getTimezone,
+  updateTimezone,
 } = require('../controllers/user.controller');
 
 const avatarUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 }, fileFilter: (req: ExpressRequest, file, cb) => {
@@ -43,6 +45,8 @@ router.get('/dashboard', getDashboard);
 router.patch('/preferences/language', updateLanguagePreferences);
 router.get('/preferences/notifications', getNotificationPreferences);
 router.patch('/preferences/notifications', updateNotificationPreferences);
+router.get('/preferences/timezone', getTimezone);
+router.patch('/preferences/timezone', updateTimezone);
 router.get('/preparation-plan', getPreparationPlan);
 router.patch('/preparation-plan/:planId', updatePreparationPlan);
 

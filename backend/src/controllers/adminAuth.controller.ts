@@ -7,7 +7,12 @@ import type { Request as ExpressRequest, Response as ExpressResponse, NextFuncti
 const User = require('../models/User.model');
 const AppError = require('../utils/AppError');
 const { getRolePermissions } = require('../middleware/rbac');
-const { verifyAccessToken, verifyRefreshToken } = require('../utils/jwt.utils');
+const {
+  verifyAccessToken,
+  verifyRefreshToken,
+  setAdminAuthCookies,
+  clearAdminAuthCookies,
+} = require('../utils/jwt.utils');
 const { issueSessionTokens, rotateRefreshToken, revokeRefreshToken } = require('../services/tokenSession.service');
 const { recordAuditEvent } = require('../services/audit.service');
 
@@ -28,7 +33,6 @@ const sendAdminTokenResponse = (user: AdminTokenUser, statusCode: number, res: E
   res.status(statusCode).json({
     success: true,
     accessToken: tokens.accessToken,
-    refreshToken: tokens.refreshToken,
     admin: {
       _id: user._id,
       name: user.name,
@@ -89,6 +93,7 @@ exports.adminLogin = async (req: ExpressRequest, res: ExpressResponse, next: Exp
 
   user.lastLogin = new Date();
   const tokens = await issueSessionTokens(user, 'admin');
+  setAdminAuthCookies(res, tokens);
 
   await recordAuditEvent({
     category: 'auth',
@@ -112,7 +117,14 @@ exports.adminLogin = async (req: ExpressRequest, res: ExpressResponse, next: Exp
 exports.adminLogout = async (req: ExpressRequest, res: ExpressResponse, next: ExpressNextFunction) => {
   const authHeader = req.headers?.authorization;
   const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.split(' ')[1] : null;
-  const bodyRefreshToken = req.body?.refreshToken || null;
+  const cookieRefreshToken = String(req.headers.cookie || '')
+    .split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith('admin_refresh_token='));
+  const parsedCookieRefresh = cookieRefreshToken
+    ? decodeURIComponent(cookieRefreshToken.slice('admin_refresh_token='.length))
+    : null;
+  const bodyRefreshToken = req.body?.refreshToken || parsedCookieRefresh || null;
 
   if (!bearerToken && !bodyRefreshToken) {
     return next(new AppError('Admin authentication is required to log out.', 401));
@@ -149,6 +161,7 @@ exports.adminLogout = async (req: ExpressRequest, res: ExpressResponse, next: Ex
   }
 
   await revokeRefreshToken(adminUser._id, bodyRefreshToken, 'admin', { revokeFamily: true });
+  clearAdminAuthCookies(res);
 
   await recordAuditEvent({
     category: 'auth',
@@ -168,14 +181,21 @@ exports.adminLogout = async (req: ExpressRequest, res: ExpressResponse, next: Ex
 
 // ─── POST /api/admin/auth/refresh ────────────────────────────────
 exports.adminRefreshToken = async (req: ExpressRequest, res: ExpressResponse, next: ExpressNextFunction) => {
-  const { refreshToken } = req.body;
+  const cookieRefreshToken = String(req.headers.cookie || '')
+    .split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith('admin_refresh_token='));
+  const refreshToken = req.body?.refreshToken || (cookieRefreshToken
+    ? decodeURIComponent(cookieRefreshToken.slice('admin_refresh_token='.length))
+    : null);
 
   try {
     const { user, accessToken, refreshToken: nextRefreshToken } = await rotateRefreshToken(refreshToken, 'admin', req);
     if (!ADMIN_ROLES.includes(user.role)) {
       return next(new AppError('Access denied. Admin privileges required.', 403));
     }
-    res.status(200).json({ success: true, accessToken, refreshToken: nextRefreshToken });
+    setAdminAuthCookies(res, { accessToken, refreshToken: nextRefreshToken });
+    res.status(200).json({ success: true, accessToken });
   } catch (err) {
     return next(err);
   }

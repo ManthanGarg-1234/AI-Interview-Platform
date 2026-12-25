@@ -31,6 +31,13 @@ exports.protectAdmin = async (req: ExpressRequest, res: ExpressResponse, next: E
   if (req.headers.authorization?.startsWith('Bearer ')) {
     token = req.headers.authorization.split(' ')[1];
   }
+  if (!token) {
+    const cookie = String(req.headers.cookie || '')
+      .split(';')
+      .map((part) => part.trim())
+      .find((part) => part.startsWith('admin_access_token='));
+    if (cookie) token = decodeURIComponent(cookie.slice('admin_access_token='.length));
+  }
 
   if (!token) {
     return next(new AppError('Admin access requires authentication. Please log in.', 401));

@@ -17,6 +17,9 @@ interface ReadinessPillar {
   explanation: string;
   freshness: string;
   confidence: string;
+  evidenceCount?: number;
+  sampleSize?: number;
+  weakSubtopics?: string[];
 }
 
 interface ReadinessReport {
@@ -181,6 +184,14 @@ export default function PlacementReadinessPage() {
                   </span>
                 </div>
                 <p className="text-xs text-slate-400 mt-2 leading-relaxed">{pillar.explanation}</p>
+                <p className="text-xs text-slate-500 mt-2">
+                  Evidence: {pillar.evidenceCount ?? 0} sample(s) · confidence: {pillar.confidence}
+                </p>
+                {(pillar.weakSubtopics?.length || 0) > 0 && (
+                  <p className="text-xs text-amber-300 mt-1">
+                    Weak subtopics: {pillar.weakSubtopics?.slice(0, 3).join(', ')}
+                  </p>
+                )}
               </div>
               <div className="flex items-center justify-between pt-2 border-t border-surface-border text-xs text-slate-400">
                 <span className="flex items-center gap-1 capitalize">

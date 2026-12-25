@@ -369,8 +369,38 @@ function selectQuestions({ subject, difficulty = 'Intermediate', topics = [], co
   return [...matching, ...rest].slice(0, Math.min(count, pool.length));
 }
 
+function validateQuestionBank() {
+  const issues: Array<{ subject: string; topic: string; type: string; questionText: string }> = [];
+  const duplicates = new Set<string>();
+  for (const [subject, pool] of Object.entries(QUESTION_BANK)) {
+    const seen = new Map<string, AssessmentQuestion>();
+    for (const question of pool) {
+      const normalized = question.questionText.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      const prior = seen.get(normalized);
+      if (prior) {
+        if (!duplicates.has(`${subject}:${normalized}`)) {
+          issues.push({ subject, topic: question.topic, type: 'duplicate_question', questionText: question.questionText });
+          duplicates.add(`${subject}:${normalized}`);
+        }
+      } else {
+        seen.set(normalized, question);
+      }
+      if (!Number.isInteger(question.correctIndex)
+        || question.correctIndex < 0
+        || question.correctIndex >= question.options.length) {
+        issues.push({ subject, topic: question.topic, type: 'invalid_answer_key', questionText: question.questionText });
+      }
+      if (!question.explanation?.trim() || question.options.length < 2) {
+        issues.push({ subject, topic: question.topic, type: 'insufficient_question_metadata', questionText: question.questionText });
+      }
+    }
+  }
+  return { valid: issues.length === 0, issueCount: issues.length, issues };
+}
+
 module.exports = {
   SUBJECTS,
   QUESTION_BANK,
   selectQuestions,
+  validateQuestionBank,
 };

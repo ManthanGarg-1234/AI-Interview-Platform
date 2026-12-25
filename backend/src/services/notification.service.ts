@@ -12,6 +12,7 @@ type NotificationType =
   | 'follow_up_reminder'
   | 'upcoming_interview'
   | 'deadline_alert'
+  | 'preparation_reminder'
   | 'interview_created'
   | 'evaluation_completed'
   | 'resume_parsed'
@@ -61,6 +62,7 @@ const PREFERENCE_MAP: Partial<Record<NotificationType, Exclude<PreferenceKey, 'e
   upcoming_interview: 'interviewReminders',
   evaluation_completed: 'interviewReminders',
   follow_up_reminder: 'applicationReminders',
+  preparation_reminder: 'learningReminders',
   deadline_alert: 'applicationReminders',
   application_updated: 'applicationReminders',
   readiness_milestone: 'learningReminders',
@@ -73,6 +75,7 @@ const CATEGORY_MAP: Record<NotificationType, NotificationCategory> = {
   upcoming_interview: 'interview',
   evaluation_completed: 'interview',
   follow_up_reminder: 'application',
+  preparation_reminder: 'learning',
   deadline_alert: 'application',
   application_updated: 'application',
   readiness_milestone: 'learning',

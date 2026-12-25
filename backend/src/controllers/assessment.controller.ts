@@ -24,6 +24,7 @@ type TechnicalAssessmentRecord = {
   accuracy: number | null;
   weakTopics: string[];
   startedAt: Date;
+  expiresAt?: Date | null;
   completedAt?: Date | null;
 };
 type QuestionBankItem = { topic: string };
@@ -48,6 +49,7 @@ const SUBJECTS: AssessmentSubject[] = assessmentBank.SUBJECTS;
 const QUESTION_BANK: Partial<Record<AssessmentSubject, QuestionBankItem[]>> = assessmentBank.QUESTION_BANK;
 const selectQuestions: (input: { subject: AssessmentSubject; difficulty: string; topics: string[]; count: number }) => AssessmentQuestion[] =
   assessmentBank.selectQuestions;
+const validateQuestionBank = assessmentBank.validateQuestionBank;
 const { generateAssessmentQuestions } = require('../services/assessmentGeneration.service');
 const { awardActivity } = require('../services/gamification.service');
 
@@ -68,6 +70,19 @@ exports.getSubjects = async (req: ExpressRequest, res: ExpressResponse) => {
       : null;
     const pool = QUESTION_BANK[subject] || [];
     const topics = [...new Set(pool.map((q) => q.topic))].sort();
+    const topicAnalytics = topics.map((topic) => {
+      const topicAttempts = attempts.filter((attempt) =>
+        Array.isArray(attempt.weakTopics) && attempt.weakTopics.includes(topic),
+      );
+      return {
+        topic,
+        weakAttemptCount: topicAttempts.length,
+      };
+    });
+    const difficultyBreakdown = ['Beginner', 'Intermediate', 'Advanced'].map((difficulty) => ({
+      difficulty,
+      attempts: attempts.filter((attempt) => attempt.difficulty === difficulty).length,
+    }));
     return {
       subject,
       topics,
@@ -80,10 +95,16 @@ exports.getSubjects = async (req: ExpressRequest, res: ExpressResponse) => {
       latestAccuracy: latest?.accuracy ?? null,
       averageAccuracy: avgAccuracy,
       lastAttemptAt: latest?.completedAt ?? null,
+      difficultyBreakdown,
+      topicAnalytics,
     };
   });
 
-  res.status(200).json({ success: true, subjects });
+  res.status(200).json({
+    success: true,
+    subjects,
+    questionQuality: validateQuestionBank(),
+  });
 };
 
 exports.startAssessment = async (req: ExpressRequest, res: ExpressResponse, next: ExpressNextFunction) => {
@@ -125,6 +146,7 @@ exports.startAssessment = async (req: ExpressRequest, res: ExpressResponse, next
   const resolvedDuration = durationMinutes
     ? Math.max(5, Math.min(60, Number(durationMinutes) || 15))
     : Number(questionCount) * 2;
+  const startedAt = new Date();
 
   const assessment = await TechnicalAssessment.create({
     userId: req.user._id,
@@ -133,7 +155,8 @@ exports.startAssessment = async (req: ExpressRequest, res: ExpressResponse, next
     durationMinutes: resolvedDuration,
     status: 'in_progress',
     questions: selected,
-    startedAt: new Date(),
+    startedAt,
+    expiresAt: new Date(startedAt.getTime() + resolvedDuration * 60 * 1000),
   });
 
   // Strip answer keys & explanations before sending to candidate
@@ -173,6 +196,14 @@ exports.submitAssessment = async (req: ExpressRequest, res: ExpressResponse, nex
   if (!assessment) return next(new AppError('Assessment not found.', 404));
   if (assessment.status === 'completed') {
     return next(new AppError('This assessment has already been submitted.', 409));
+  }
+  const expiresAt = assessment.expiresAt
+    ? new Date(assessment.expiresAt)
+    : assessment.startedAt
+      ? new Date(new Date(assessment.startedAt).getTime() + (assessment.durationMinutes || 15) * 60 * 1000)
+      : null;
+  if (expiresAt && expiresAt.getTime() <= Date.now()) {
+    return next(new AppError('The assessment deadline has passed.', 410));
   }
 
   const submittedMap = new Map<number, number | null>();
@@ -262,7 +293,7 @@ exports.getHistory = async (req: ExpressRequest, res: ExpressResponse) => {
   })
     .sort({ completedAt: -1 })
     .limit(20)
-    .select('subject difficulty score accuracy weakTopics completedAt')
+    .select('subject difficulty score accuracy weakTopics startedAt expiresAt completedAt')
     .lean();
 
   res.status(200).json({ success: true, assessments });

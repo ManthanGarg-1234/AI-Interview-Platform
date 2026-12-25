@@ -4,6 +4,7 @@ const mongoose = require('mongoose');
 const SupportCase = require('../models/SupportCase.model');
 const AppError = require('../utils/AppError');
 const { recordAuditEvent } = require('../services/audit.service');
+const { enqueueNotification } = require('../services/notification.service');
 
 const escapeRegex = (value: string) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -46,6 +47,26 @@ exports.createSupportCase = async (req: ExpressRequest, res: ExpressResponse, ne
 
   const safeCase = created.toObject();
   delete safeCase.internalNotes;
+  enqueueNotification({
+    userId: req.user._id,
+    type: 'system',
+    category: 'account',
+    title: 'Support ticket created',
+    message: `Your support ticket "${created.subject}" was received.`,
+    link: '/support',
+    dedupeKey: `support-created:${created._id}`,
+  }).catch(() => {});
+  recordAuditEvent({
+    category: 'support',
+    action: 'SUPPORT_CASE_CREATED',
+    status: 'success',
+    outcome: 'success',
+    userId: req.user._id,
+    targetType: 'SupportCase',
+    targetId: created._id,
+    details: `Candidate created support case "${created.subject}"`,
+    req,
+  }).catch(() => {});
   res.status(201).json({ success: true, supportCase: safeCase });
 };
 
@@ -77,6 +98,15 @@ exports.replyToMySupportCase = async (req: ExpressRequest, res: ExpressResponse,
 
   const safeCase = supportCase.toObject();
   delete safeCase.internalNotes;
+  enqueueNotification({
+    userId: req.user._id,
+    type: 'system',
+    category: 'account',
+    title: 'Support ticket updated',
+    message: `A new response was added to "${supportCase.subject}".`,
+    link: '/support',
+    dedupeKey: `support-candidate-reply:${supportCase._id}:${supportCase.messages.length}`,
+  }).catch(() => {});
   res.status(200).json({ success: true, supportCase: safeCase });
 };
 
@@ -220,6 +250,15 @@ exports.adminReplySupportCase = async (req: ExpressRequest, res: ExpressResponse
     details: `Admin replied to support case "${supportCase.subject}"`,
     req,
   });
+  enqueueNotification({
+    userId: supportCase.userId,
+    type: 'system',
+    category: 'account',
+    title: 'Support team replied',
+    message: `The support team responded to "${supportCase.subject}".`,
+    link: '/support',
+    dedupeKey: `support-admin-reply:${supportCase._id}:${supportCase.messages.length}`,
+  }).catch(() => {});
 
   res.status(200).json({ success: true, supportCase });
 };

@@ -32,6 +32,7 @@ const BASE_URL    = import.meta.env.VITE_API_URL || '/api';
 const adminApi = axios.create({
   baseURL: BASE_URL,
   timeout: 30_000,
+  withCredentials: true,
   headers: { 'Content-Type': 'application/json' },
 });
 
@@ -81,6 +82,15 @@ adminApi.interceptors.request.use(
     if (accessToken) {
       config.headers.Authorization = `Bearer ${accessToken}`;
     }
+    if (config.method && !['get', 'head', 'options'].includes(config.method.toLowerCase())) {
+      const csrfMatch = document.cookie
+        .split(';')
+        .map((part) => part.trim())
+        .find((part) => part.startsWith('admin_csrf_token='));
+      if (csrfMatch) {
+        config.headers['X-CSRF-Token'] = decodeURIComponent(csrfMatch.slice('admin_csrf_token='.length));
+      }
+    }
     return config;
   },
   (error) => Promise.reject(error)
@@ -118,19 +128,20 @@ adminApi.interceptors.response.use(
     originalRequest._retry = true;
     isRefreshing = true;
 
-    const { refreshToken } = getAdminAuth();
-
-    if (!refreshToken) {
-      clearAdminAuth();
-      window.dispatchEvent(new Event('admin:logout'));
-      isRefreshing = false;
-      return Promise.reject(error);
-    }
-
     try {
+      const csrfMatch = document.cookie
+        .split(';')
+        .map((part) => part.trim())
+        .find((part) => part.startsWith('admin_csrf_token='));
       const { data } = await axios.post<{ accessToken: string; refreshToken: string }>(
         `${BASE_URL}/admin/auth/refresh`,
-        { refreshToken },
+        {},
+        {
+          withCredentials: true,
+          headers: csrfMatch
+            ? { 'X-CSRF-Token': decodeURIComponent(csrfMatch.slice('admin_csrf_token='.length)) }
+            : {},
+        },
       );
       const newToken = data.accessToken;
       const newRefreshToken = data.refreshToken;

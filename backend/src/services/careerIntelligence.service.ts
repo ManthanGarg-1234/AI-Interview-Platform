@@ -72,6 +72,8 @@ type PillarRecord = {
   confidence: string;
   freshness: string;
   evidenceCount: number;
+  sampleSize: number;
+  weakSubtopics: string[];
   lastObservedAt: Date | null;
   explanation: string;
 };
@@ -141,7 +143,16 @@ const recencyWeight = (dateValue: Date | string | null | undefined, now = Date.n
 };
 
 async function collectCandidateEvidence(userId: Types.ObjectId | string) {
-  const [user, resumes, sessions, practiceRows, plans, applications] = await Promise.all([
+  const GithubAnalysis = require('../models/GithubAnalysis.model');
+  const SystemDesignSession = require('../models/SystemDesignSession.model');
+  const validUserId = /^[a-f\d]{24}$/i.test(String(userId));
+  const githubPromise = validUserId
+    ? GithubAnalysis.find({ userId }).sort({ createdAt: -1 }).limit(10).lean()
+    : Promise.resolve([]);
+  const systemDesignPromise = validUserId
+    ? SystemDesignSession.find({ userId, status: 'completed' }).sort({ completedAt: -1 }).limit(10).lean()
+    : Promise.resolve([]);
+  const [user, resumes, sessions, practiceRows, plans, applications, githubReports, systemDesignSessions] = await Promise.all([
     User.findById(userId).lean(),
     Resume.find({ userId }).sort({ isDefault: -1, updatedAt: -1 }).limit(10).lean(),
     Session.find({ userId, status: 'completed' })
@@ -154,6 +165,8 @@ async function collectCandidateEvidence(userId: Types.ObjectId | string) {
       .lean(),
     PreparationPlan.find({ userId }).sort({ weekStart: -1 }).limit(4).lean(),
     JobApplication.find({ userId }).sort({ updatedAt: -1 }).limit(20).lean(),
+    githubPromise,
+    systemDesignPromise,
   ]);
 
   let technicalAssessments: AssessmentRecord[] = [];
@@ -297,6 +310,42 @@ async function collectCandidateEvidence(userId: Types.ObjectId | string) {
     });
   }
 
+  // GitHub portfolio evidence
+  for (const report of githubReports as Array<{ _id: unknown; repositoryFullName: string; readinessEvidence?: { score?: number; evidence?: string }; createdAt?: Date }>) {
+    const score = Number(report.readinessEvidence?.score);
+    if (!Number.isFinite(score)) continue;
+    evidenceRecords.push({
+      userId,
+      skill: `GitHub: ${report.repositoryFullName}`,
+      normalizedSkill: normalizeSkillName(report.repositoryFullName),
+      pillar: 'technical_interview',
+      sourceType: 'github_portfolio',
+      sourceId: String(report._id),
+      score: Math.max(0, Math.min(100, Math.round(score))),
+      confidence: 'medium',
+      evidenceText: report.readinessEvidence?.evidence || `GitHub repository ${report.repositoryFullName} was analyzed.`,
+      observedAt: report.createdAt || new Date(),
+    });
+  }
+
+  // System design interview evidence
+  for (const designSession of systemDesignSessions as Array<{ _id: unknown; title: string; evaluation?: { overallScore?: number; dimensions?: unknown[] }; completedAt?: Date; updatedAt?: Date }>) {
+    const score = Number(designSession.evaluation?.overallScore);
+    if (!Number.isFinite(score)) continue;
+    evidenceRecords.push({
+      userId,
+      skill: designSession.title,
+      normalizedSkill: normalizeSkillName(designSession.title),
+      pillar: 'technical_interview',
+      sourceType: 'system_design',
+      sourceId: String(designSession._id),
+      score: Math.max(0, Math.min(100, Math.round(score))),
+      confidence: 'medium',
+      evidenceText: `Completed system design session "${designSession.title}" with a ${Math.round(score)}/100 evaluation.`,
+      observedAt: designSession.completedAt || designSession.updatedAt || new Date(),
+    });
+  }
+
   // 5. Profile target-role alignment & Communication history
   const commHistory = user?.profile?.analysis?.communicationHistory || [];
   for (const entry of commHistory.slice(-10)) {
@@ -367,6 +416,8 @@ async function collectCandidateEvidence(userId: Types.ObjectId | string) {
         confidence: 'none',
         freshness: 'none',
         evidenceCount: 0,
+        sampleSize: 0,
+        weakSubtopics: [],
         lastObservedAt: null,
         explanation: `No ${def.label.toLowerCase()} evidence recorded yet. Complete an activity to assess this pillar.`,
       };
@@ -388,6 +439,11 @@ async function collectCandidateEvidence(userId: Types.ObjectId | string) {
     const freshness = computeFreshness(latestDate, now);
     const confidence = computeConfidence(rows.length, freshness);
     const status = rows.length >= 2 ? 'assessed' : 'limited';
+    const weakSubtopics = rows
+      .filter((row) => row.score < 65)
+      .map((row) => row.skill)
+      .filter((value, index, values) => values.indexOf(value) === index)
+      .slice(0, 5);
 
     return {
       key: def.key,
@@ -397,6 +453,8 @@ async function collectCandidateEvidence(userId: Types.ObjectId | string) {
       confidence,
       freshness,
       evidenceCount: rows.length,
+      sampleSize: rows.length,
+      weakSubtopics,
       lastObservedAt: latestDate,
       explanation: `Calculated from ${rows.length} persisted evidence record(s); latest activity is ${freshness}.`,
     };

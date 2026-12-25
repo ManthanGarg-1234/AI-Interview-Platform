@@ -600,7 +600,7 @@ exports.getQuestions = async (req: ExpressRequest, res: ExpressResponse) => {
 
 exports.updateProgress = async (req: ExpressRequest, res: ExpressResponse, next: ExpressNextFunction) => {
   const { id } = req.params;
-  const { status, bookmarked, notes, approachNotes, timeComplexity, spaceComplexity, selfAssessment } = req.body;
+  const { status, bookmarked, notes, approachNotes, timeComplexity, spaceComplexity, selfAssessment, mistakeClassification } = req.body;
   if (!mongoose.isValidObjectId(id))
     return next(new AppError("Question not found.", 404));
   if (
@@ -623,6 +623,11 @@ exports.updateProgress = async (req: ExpressRequest, res: ExpressResponse, next:
     !["confident", "unsure", "needs_review"].includes(selfAssessment)
   )
     return next(new AppError("Invalid self-assessment.", 400));
+  if (
+    mistakeClassification !== undefined &&
+    !["none", "conceptual", "implementation", "off_by_one", "edge_case", "complexity", "time_management", "unknown"].includes(mistakeClassification)
+  )
+    return next(new AppError("Invalid mistake classification.", 400));
   const question = await PracticeQuestion.findOne({
     _id: id,
     active: true,
@@ -682,6 +687,7 @@ exports.updateProgress = async (req: ExpressRequest, res: ExpressResponse, next:
   if (approachNotes !== undefined) update.approachNotes = approachNotes;
   if (timeComplexity !== undefined) update.timeComplexity = timeComplexity;
   if (spaceComplexity !== undefined) update.spaceComplexity = spaceComplexity;
+  if (mistakeClassification !== undefined) update.mistakeClassification = mistakeClassification;
   if (update.status === "revision") {
     update.nextReviewAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
     update.srStatus = "active";
@@ -790,11 +796,15 @@ exports.submitAnswer = async (req: ExpressRequest, res: ExpressResponse, next: E
   const evaluated = evaluateObjectiveAnswer(question, req.body?.answer);
   if (evaluated.error) return next(new AppError(evaluated.error, 400));
   const { isCorrect, cleanAnswer } = evaluated;
+  const allowedMistakes = ["none", "conceptual", "implementation", "off_by_one", "edge_case", "complexity", "time_management", "unknown"];
+  const mistakeClassification = allowedMistakes.includes(req.body?.mistakeClassification)
+    ? req.body.mistakeClassification
+    : "unknown";
 
   const existingProgress = await PracticeProgress.findOne({
     userId: req.user._id,
     questionId: question._id,
-  }).select("xpAwarded");
+  }).select("xpAwarded attemptHistory");
 
   const shouldAwardSolveXp = isCorrect && !existingProgress?.xpAwarded;
 
@@ -806,8 +816,25 @@ exports.submitAnswer = async (req: ExpressRequest, res: ExpressResponse, next: E
     answerRevealed: true,
     answeredAt: new Date(),
     lastActiveAt: new Date(),
+    mistakeClassification: isCorrect ? "none" : mistakeClassification,
+    attemptHistory: [
+      ...((existingProgress as { attemptHistory?: unknown[] } | null)?.attemptHistory || []).slice(-19),
+      {
+        answer: cleanAnswer,
+        isCorrect,
+        mistakeClassification: isCorrect ? "none" : mistakeClassification,
+        evaluatedAt: new Date(),
+        evidence: "verified_objective_answer",
+      },
+    ],
   };
   if (shouldAwardSolveXp) setFields.xpAwarded = true;
+  if (!isCorrect) {
+    setFields.nextReviewAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    setFields.srStatus = 'active';
+  } else {
+    setFields.nextReviewAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+  }
 
   const progress = await PracticeProgress.findOneAndUpdate(
     { userId: req.user._id, questionId: question._id },
@@ -982,7 +1009,7 @@ exports.getDsaAnalytics = async (req: ExpressRequest, res: ExpressResponse) => {
     PracticeProgress.find({ userId: req.user._id, status: "solved" })
       .populate<{ questionId: PracticeQuestionRecord }>({
         path: "questionId",
-        select: "category sheet difficulty",
+        select: "category sheet topic difficulty",
       })
       .lean(),
   ]);
@@ -997,6 +1024,23 @@ exports.getDsaAnalytics = async (req: ExpressRequest, res: ExpressResponse) => {
   const weakTopics = masteryRows
     .filter((m) => m.masteryScore < 65 || m.mistakes > 0)
     .slice(0, 6);
+  const weakTopicNames = new Set(weakTopics.map((row) => row.topic));
+  const similarProblems = weakTopics.length && typeof PracticeQuestion.find === 'function'
+    ? await PracticeQuestion.find({
+        active: true,
+        category: 'dsa',
+        $or: weakTopics.flatMap((row) => [
+          { topic: new RegExp(escapeRegex(row.topic), 'i') },
+          { sheet: new RegExp(escapeRegex(row.topic), 'i') },
+        ]),
+      }).select('title topic sheet difficulty').limit(8).lean()
+    : [];
+  const verifiedSolvedCount = solvedDsaRows.filter((row) =>
+    (row as unknown as { evaluationType?: string }).evaluationType === 'objective',
+  ).length;
+  const selfReportedSolvedCount = solvedDsaRows.filter((row) =>
+    (row as unknown as { evaluationType?: string }).evaluationType === 'self_report',
+  ).length;
 
   res.status(200).json({
     success: true,
@@ -1006,6 +1050,10 @@ exports.getDsaAnalytics = async (req: ExpressRequest, res: ExpressResponse) => {
       revisionNeededCount: revisionCount,
       weakTopics,
       topicMastery: masteryRows,
+      weakTopicNames: [...weakTopicNames],
+      verifiedSolvedCount,
+      selfReportedSolvedCount,
+      similarProblems,
     },
   });
 };

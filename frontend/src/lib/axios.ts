@@ -27,6 +27,15 @@ const api = axios.create({
 // ─── Request Interceptor ──────────────────────────────────────────
 api.interceptors.request.use(
   (config) => {
+    if (config.method && !['get', 'head', 'options'].includes(config.method.toLowerCase())) {
+      const csrfMatch = document.cookie
+        .split(';')
+        .map((part) => part.trim())
+        .find((part) => part.startsWith('candidate_csrf_token='));
+      if (csrfMatch) {
+        config.headers['X-CSRF-Token'] = decodeURIComponent(csrfMatch.slice('candidate_csrf_token='.length));
+      }
+    }
     return config;
   },
   (error) => Promise.reject(error)
@@ -66,10 +75,19 @@ api.interceptors.response.use(
     isRefreshing = true;
 
     try {
+      const csrfMatch = document.cookie
+        .split(';')
+        .map((part) => part.trim())
+        .find((part) => part.startsWith('candidate_csrf_token='));
       const { data } = await axios.post<{ accessToken: string }>(
         `${import.meta.env.VITE_API_URL || '/api'}/auth/refresh`,
         {},
-        { withCredentials: true },
+        {
+          withCredentials: true,
+          headers: csrfMatch
+            ? { 'X-CSRF-Token': decodeURIComponent(csrfMatch.slice('candidate_csrf_token='.length)) }
+            : {},
+        },
       );
 
       const newToken = data.accessToken;

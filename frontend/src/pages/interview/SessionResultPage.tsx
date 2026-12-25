@@ -80,6 +80,14 @@ interface HistoricalComparison {
   scoreDelta: number;
 }
 
+interface CompetencyHistory {
+  targetRole?: string;
+  previousScore: number;
+  latestScore: number;
+  change: number;
+  skillChanges: Array<{ skill: string; previous: number; latest: number; change: number }>;
+}
+
 export default function SessionResultPage() {
   const reducedMotion = useReducedMotion();
   const { theme } = useAppContext();
@@ -87,6 +95,7 @@ export default function SessionResultPage() {
   const { id } = useParams();
   const [session, setSession] = useState<InterviewSessionResult | null>(null);
   const [historicalComparison, setHistoricalComparison] = useState<HistoricalComparison | null>(null);
+  const [competencyHistory, setCompetencyHistory] = useState<CompetencyHistory[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [expandedAnswer, setExpandedAnswer] = useState<number | null>(null);
@@ -130,6 +139,7 @@ export default function SessionResultPage() {
         if (active) {
           setSession(data.session);
           setHistoricalComparison(data.historicalComparison || null);
+          setCompetencyHistory(Array.isArray(data.competencyHistory) ? data.competencyHistory : []);
         }
       })
       .catch((err) => {
@@ -437,6 +447,30 @@ export default function SessionResultPage() {
           <span className={`badge ${historicalComparison.scoreDelta >= 0 ? 'badge-success' : 'badge-warning'}`}>
             {historicalComparison.scoreDelta >= 0 ? `+${historicalComparison.scoreDelta}%` : `${historicalComparison.scoreDelta}%`} change
           </span>
+        </div>
+      )}
+
+      {competencyHistory.length > 0 && (
+        <div className="card p-5">
+          <h3 className="font-semibold text-white">Competency Progress Across Interviews</h3>
+          <p className="mt-1 text-xs text-slate-400">
+            Compared against compatible prior sessions for the same role and interview type.
+          </p>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {competencyHistory.flatMap((comparison) =>
+              comparison.skillChanges.map((change) => (
+                <div key={`${comparison.targetRole}-${change.skill}`} className="rounded-xl border border-surface-border p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-medium text-white">{change.skill}</span>
+                    <span className={`badge ${change.change >= 0 ? 'badge-success' : 'badge-warning'}`}>
+                      {change.change >= 0 ? '+' : ''}{change.change}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-400">{change.previous}% → {change.latest}%</p>
+                </div>
+              )),
+            )}
+          </div>
         </div>
       )}
 

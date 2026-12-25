@@ -18,13 +18,17 @@ const SupportCase: Model<AdminRecord> = require('../models/SupportCase.model');
 const Transaction: Model<AdminRecord> = require('../models/Transaction.model');
 const AuditLog: Model<AdminAuditRecord> = require('../models/AuditLog.model');
 const BackgroundJob: Model<AdminBackgroundJobRecord> = require('../models/BackgroundJob.model');
+const AiUsage = require('../models/AiUsage.model');
 const Notification: Model<AdminRecord> = require('../models/Notification.model');
+const TechnicalAssessment = require('../models/TechnicalAssessment.model');
+const JobApplication = require('../models/JobApplication.model');
 const AppError = require('../utils/AppError');
 const { isEmailConfigured } = require('../services/email.service');
 const { isDBReady } = require('../config/db');
 const { isReady: isRedisReady, isRedisEnabled } = require('../config/redis');
 const { getAiMetrics } = require('../services/aiClient');
 const { getSocketMetrics } = require('../socket');
+const { getRequestMetrics } = require('../services/observability.service');
 const { enqueueSessionEvaluation } = require('../services/sessionEvaluationQueue');
 const { recordAuditEvent } = require('../services/audit.service');
 const { hasPermission } = require('../middleware/rbac');
@@ -34,6 +38,25 @@ const escapeRegex = (value: string) => String(value).replace(/[.*+?^${}()|[\]\\]
 // ─── GET /api/admin/ai-ops ────────────────────────────────────────
 exports.getAiOperations = async (req: ExpressRequest, res: ExpressResponse) => {
   const aiMetrics = getAiMetrics();
+  const days = Number(req.query.days) && [7,30,90].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
+  const startDate = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const usageRows = typeof AiUsage.find === 'function'
+    ? await AiUsage.find({ date: { $gte: startDate } }).sort({ date: 1 }).lean()
+    : [];
+  const dateAnalytics: Record<string, { requests: number; failures: number; inputTokens: number; outputTokens: number; estimatedCostUsd: number; latencyMs: number }> = {};
+  const featureAnalytics: Record<string, { requests: number; failures: number; inputTokens: number; outputTokens: number; estimatedCostUsd: number; latencyMs: number }> = {};
+  for (const row of usageRows) {
+    const dateBucket = dateAnalytics[row.date] ||= { requests: 0, failures: 0, inputTokens: 0, outputTokens: 0, estimatedCostUsd: 0, latencyMs: 0 };
+    const featureBucket = featureAnalytics[row.feature] ||= { requests: 0, failures: 0, inputTokens: 0, outputTokens: 0, estimatedCostUsd: 0, latencyMs: 0 };
+    for (const bucket of [dateBucket, featureBucket]) {
+      bucket.requests += row.requests || 0;
+      bucket.failures += row.failures || 0;
+      bucket.inputTokens += row.inputTokens || 0;
+      bucket.outputTokens += row.outputTokens || 0;
+      bucket.estimatedCostUsd += row.estimatedCostUsd || 0;
+      bucket.latencyMs += row.latencyMs || 0;
+    }
+  }
   const [failedSessions, failedResumes, recentAiFailures] = await Promise.all([
     Session.find({ evaluationStatus: { $in: ['failed', 'partial'] } })
       .sort('-updatedAt')
@@ -58,6 +81,9 @@ exports.getAiOperations = async (req: ExpressRequest, res: ExpressResponse) => {
     success: true,
     data: {
       metrics: aiMetrics,
+      provider: 'groq',
+      dateAnalytics,
+      featureAnalytics,
       failedSessions,
       failedResumes,
       recentAiFailures,
@@ -112,10 +138,13 @@ exports.adminRetrySessionEvaluation = async (req: ExpressRequest, res: ExpressRe
 
 // ─── GET /api/admin/health ────────────────────────────────────────
 exports.getPlatformHealth = async (req: ExpressRequest, res: ExpressResponse) => {
-  const [pendingEvaluations, failedEvaluations, openSupportCases] = await Promise.all([
+  const [pendingEvaluations, failedEvaluations, openSupportCases, queuedJobs, runningJobs, failedJobs] = await Promise.all([
     Session.countDocuments({ evaluationStatus: 'pending' }),
     Session.countDocuments({ evaluationStatus: { $in: ['failed', 'partial'] } }),
     SupportCase.countDocuments({ status: { $in: ['open', 'in_progress'] } }),
+    BackgroundJob.countDocuments({ status: 'queued' }),
+    BackgroundJob.countDocuments({ status: 'running' }),
+    BackgroundJob.countDocuments({ status: { $in: ['failed', 'dead_letter'] } }),
   ]);
 
   res.status(200).json({
@@ -129,7 +158,11 @@ exports.getPlatformHealth = async (req: ExpressRequest, res: ExpressResponse) =>
         pendingEvaluations,
         failedEvaluations,
         openSupportCases,
+        queuedJobs,
+        runningJobs,
+        failedJobs,
       },
+      api: getRequestMetrics(),
       uptimeSeconds: Math.round(process.uptime()),
       timestamp: new Date().toISOString(),
     },
@@ -251,6 +284,83 @@ exports.getBackgroundJobs = async (req: ExpressRequest, res: ExpressResponse) =>
       failedCount,
     },
   });
+};
+
+// ─── GET /api/admin/assessments ───────────────────────────────────
+exports.getAdminAssessments = async (req: ExpressRequest, res: ExpressResponse) => {
+  const page = Math.max(1, parseInt(String(req.query.page || ''), 10) || 1);
+  const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit || ''), 10) || 20));
+  const subject = String(req.query.subject || '').trim();
+  const status = String(req.query.status || '').trim();
+  const filter: Record<string, unknown> = {};
+  if (subject && subject !== 'all') filter.subject = subject;
+  if (['in_progress', 'completed'].includes(status)) filter.status = status;
+  const [assessments, total] = await Promise.all([
+    TechnicalAssessment.find(filter)
+      .sort('-createdAt')
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .populate({ path: 'userId', select: 'name email' })
+      .select('userId subject difficulty status score accuracy weakTopics startedAt completedAt durationMinutes createdAt')
+      .lean(),
+    TechnicalAssessment.countDocuments(filter),
+  ]);
+  res.status(200).json({ success: true, data: { assessments, total, page, pages: Math.ceil(total / limit) } });
+};
+
+// ─── GET /api/admin/applications ──────────────────────────────────
+exports.getAdminApplications = async (req: ExpressRequest, res: ExpressResponse) => {
+  const page = Math.max(1, parseInt(String(req.query.page || ''), 10) || 1);
+  const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit || ''), 10) || 20));
+  const status = String(req.query.status || '').trim();
+  const filter: Record<string, unknown> = {};
+  if (status && status !== 'all') filter.status = status;
+  const [applications, total, statusCounts] = await Promise.all([
+    JobApplication.find(filter)
+      .sort('-updatedAt')
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .populate({ path: 'userId', select: 'name email' })
+      .select('userId companyName jobTitle location status applicationDate deadline reminderAt interviewSchedule statusHistory createdAt updatedAt')
+      .lean(),
+    JobApplication.countDocuments(filter),
+    JobApplication.aggregate([
+      { $match: {} },
+      { $group: { _id: '$status', count: { $sum: 1 } } },
+    ]),
+  ]);
+  res.status(200).json({
+    success: true,
+    data: {
+      applications,
+      total,
+      page,
+      pages: Math.ceil(total / limit),
+      statusCounts: Object.fromEntries(statusCounts.map((row: { _id: string; count: number }) => [row._id, row.count])),
+    },
+  });
+};
+
+// ─── POST /api/admin/jobs/:id/retry ───────────────────────────────
+exports.retryBackgroundJob = async (req: ExpressRequest, res: ExpressResponse, next: ExpressNextFunction) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return next(new AppError('Invalid job ID.', 400));
+  const { retryJobSafely } = require('../services/jobQueue.service');
+  const result = await retryJobSafely(req.params.id);
+  if (!result.found) return next(new AppError('Background job not found.', 404));
+  if (!result.changed) return next(new AppError('Only failed or dead-letter jobs can be safely retried.', 409));
+  await recordAuditEvent({
+    category: 'admin',
+    action: 'ADMIN_BACKGROUND_JOB_RETRY',
+    status: 'success',
+    outcome: 'success',
+    actorId: req.admin?._id,
+    actorRole: req.admin?.role,
+    targetType: 'BackgroundJob',
+    targetId: req.params.id,
+    details: `Admin re-queued background job ${req.params.id}`,
+    req,
+  });
+  res.status(202).json({ success: true, changed: true, job: result.job });
 };
 
 // ─── GET /api/admin/notifications/health ──────────────────────────

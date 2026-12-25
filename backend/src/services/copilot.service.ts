@@ -27,6 +27,15 @@ type SessionRecord = {
 type PracticeProgressRecord = {
   questionId?: { category?: string } | null;
   status?: string;
+  isCorrect?: boolean | null;
+  evaluationType?: string;
+};
+type AssessmentRecord = {
+  subject: string;
+  difficulty?: string;
+  accuracy?: number;
+  score?: number;
+  completedAt?: Date;
 };
 type PreparationTask = {
   taskKey: string;
@@ -107,7 +116,23 @@ const getWeekStart = () => {
  * Never accepts arbitrary queries or cross-user identifiers.
  */
 async function assembleCandidateContext(userId: Types.ObjectId | string) {
-  const [user, resumes, sessions, practiceRows, plans, applications, readinessData] = await Promise.all([
+  const TechnicalAssessment: Model<AssessmentRecord> = require('../models/TechnicalAssessment.model');
+  const GithubAnalysis = require('../models/GithubAnalysis.model');
+  const BehaviorStory = require('../models/BehaviorStory.model');
+  const SystemDesignSession = require('../models/SystemDesignSession.model');
+  const assessmentsPromise = /^[a-f\d]{24}$/i.test(String(userId))
+    && typeof TechnicalAssessment.find === 'function'
+    ? TechnicalAssessment.find({ userId, status: 'completed' })
+        .sort({ completedAt: -1 })
+        .limit(10)
+        .select('subject difficulty accuracy score completedAt')
+        .lean()
+    : Promise.resolve([] as AssessmentRecord[]);
+  const validUserId = /^[a-f\d]{24}$/i.test(String(userId));
+  const githubPromise = validUserId ? GithubAnalysis.find({ userId }).sort({ createdAt: -1 }).limit(5).select('repositoryFullName readinessEvidence createdAt').lean() : Promise.resolve([]);
+  const storyPromise = validUserId ? BehaviorStory.find({ userId }).sort({ updatedAt: -1 }).limit(10).select('title category situation task action result generatedQuestions').lean() : Promise.resolve([]);
+  const systemDesignPromise = validUserId ? SystemDesignSession.find({ userId, status: 'completed' }).sort({ completedAt: -1 }).limit(5).select('title evaluation completedAt').lean() : Promise.resolve([]);
+  const [user, resumes, sessions, practiceRows, plans, applications, assessments, githubReports, stories, systemDesignSessions, readinessData] = await Promise.all([
     User.findById(userId).select('name profile xp level streakCount').lean(),
     Resume.find({ userId }).sort({ isDefault: -1, updatedAt: -1 }).limit(3).select('originalName isDefault parseStatus parsedData atsAnalysis updatedAt').lean(),
     Session.find({ userId, status: 'completed' })
@@ -122,6 +147,10 @@ async function assembleCandidateContext(userId: Types.ObjectId | string) {
       .lean(),
     PreparationPlan.find({ userId }).sort({ weekStart: -1 }).limit(1).lean(),
     JobApplication.find({ userId }).sort({ updatedAt: -1 }).limit(10).select('companyName jobTitle status deadline reminderAt').lean(),
+    assessmentsPromise,
+    githubPromise,
+    storyPromise,
+    systemDesignPromise,
     getReadinessReport(userId, { forceRefresh: false }).catch(() => ({ readiness: null })),
   ]);
 
@@ -169,7 +198,40 @@ async function assembleCandidateContext(userId: Types.ObjectId | string) {
       solvedCount: dsaSolved,
       revisionNeededCount: dsaRevision,
       totalTracked: practiceRows.filter((r) => r.questionId?.category === 'dsa').length,
+      verifiedSolvedCount: practiceRows.filter((r) =>
+        r.questionId?.category === 'dsa'
+        && r.status === 'solved'
+        && r.evaluationType === 'objective',
+      ).length,
+      selfReportedSolvedCount: practiceRows.filter((r) =>
+        r.questionId?.category === 'dsa'
+        && r.status === 'solved'
+        && r.evaluationType === 'self_report',
+      ).length,
     },
+    githubPortfolio: (githubReports || []).map((report: { repositoryFullName?: string; readinessEvidence?: { score?: number; evidence?: string }; createdAt?: Date }) => ({
+      repository: report.repositoryFullName,
+      score: report.readinessEvidence?.score ?? null,
+      evidence: report.readinessEvidence?.evidence || '',
+      analyzedAt: report.createdAt,
+    })),
+    behavioralStories: (stories || []).map((story: { title?: string; category?: string; situation?: string; task?: string; action?: string; result?: string; generatedQuestions?: string[] }) => ({
+      title: story.title,
+      category: story.category,
+      completedStarSections: ['situation', 'task', 'action', 'result'].filter((section) => Boolean(String(story[section as keyof typeof story] || '').trim())).length,
+      generatedQuestions: (story.generatedQuestions || []).slice(0, 3),
+    })),
+    systemDesignHistory: (systemDesignSessions || []).map((session: { title?: string; evaluation?: { overallScore?: number }; completedAt?: Date }) => ({
+      title: session.title,
+      score: session.evaluation?.overallScore ?? null,
+      completedAt: session.completedAt,
+    })),
+    assessmentHistory: assessments.map((assessment) => ({
+      subject: assessment.subject,
+      difficulty: assessment.difficulty,
+      accuracy: assessment.accuracy ?? assessment.score ?? null,
+      completedAt: assessment.completedAt,
+    })),
     activeLearningPlan: plans[0]
       ? {
           weeklyStudyHours: plans[0].weeklyStudyHours,

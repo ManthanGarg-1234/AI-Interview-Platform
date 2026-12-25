@@ -26,6 +26,9 @@ type SessionRecord = {
   answers: SessionAnswer[];
   status: string;
   startedAt: Date;
+  expiresAt?: Date | null;
+  permittedDurationMinutes?: number | null;
+  reconnectionCount?: number;
   completedAt?: Date | null;
   totalTimeTaken: number;
   currentQuestionIndex: number;
@@ -100,6 +103,27 @@ const {
   refreshEvaluationSummary,
 } = require("../services/sessionEvaluationQueue");
 
+const getServerExpiry = (
+  session: { startedAt?: Date | null; expiresAt?: Date | null; permittedDurationMinutes?: number | null },
+  interviewDurationMinutes = 30,
+) => {
+  if (session.expiresAt) return new Date(session.expiresAt);
+  const start = session.startedAt ? new Date(session.startedAt) : new Date();
+  const duration = session.permittedDurationMinutes || interviewDurationMinutes || 30;
+  return new Date(start.getTime() + duration * 60 * 1000);
+};
+
+const rejectExpiredSession = (
+  session: { startedAt?: Date | null; expiresAt?: Date | null; permittedDurationMinutes?: number | null },
+  interviewDurationMinutes: number | undefined,
+  next: ExpressNextFunction,
+) => {
+  if (getServerExpiry(session, interviewDurationMinutes).getTime() <= Date.now()) {
+    return next(new AppError("The interview session has expired.", 410));
+  }
+  return null;
+};
+
 exports.startSession = async (req: ExpressRequest, res: ExpressResponse, next: ExpressNextFunction) => {
   const { interviewId } = req.body;
 
@@ -123,11 +147,20 @@ exports.startSession = async (req: ExpressRequest, res: ExpressResponse, next: E
   });
 
   if (existingSession) {
-    existingSession.lastActivityAt = new Date();
-    await existingSession.save();
-    return res
-      .status(200)
-      .json({ success: true, session: existingSession, interview, resumed: true });
+    const expiresAt = getServerExpiry(existingSession, interview.durationMinutes);
+    if (expiresAt.getTime() <= Date.now()) {
+      existingSession.status = "abandoned";
+      existingSession.completedAt = new Date();
+      await existingSession.save();
+    } else {
+      existingSession.expiresAt = expiresAt;
+      existingSession.permittedDurationMinutes = interview.durationMinutes || 30;
+      existingSession.remainingSeconds = Math.max(0, Math.ceil((expiresAt.getTime() - Date.now()) / 1000));
+      existingSession.reconnectionCount = (existingSession.reconnectionCount || 0) + 1;
+      existingSession.lastActivityAt = new Date();
+      await existingSession.save();
+      return res.status(200).json({ success: true, session: existingSession, interview, resumed: true });
+    }
   }
 
   interview.status = "in_progress";
@@ -139,6 +172,8 @@ exports.startSession = async (req: ExpressRequest, res: ExpressResponse, next: E
     answers: [],
     status: "started",
     startedAt: new Date(),
+    expiresAt: new Date(Date.now() + (interview.durationMinutes || 30) * 60 * 1000),
+    permittedDurationMinutes: interview.durationMinutes || 30,
     lastActivityAt: new Date(),
     currentQuestionIndex: 0,
     remainingSeconds: (interview.durationMinutes || 30) * 60,
@@ -161,6 +196,8 @@ exports.submitAnswer = async (req: ExpressRequest, res: ExpressResponse, next: E
 
   const interview = await Interview.findById(session.interviewId);
   if (!interview) return next(new AppError("Interview not found.", 404));
+  const expired = rejectExpiredSession(session, interview.durationMinutes, next);
+  if (expired) return expired;
 
   const question = interview.questions.find((candidate) => String(candidate._id) === String(questionId));
   if (!question)
@@ -186,9 +223,10 @@ exports.submitAnswer = async (req: ExpressRequest, res: ExpressResponse, next: E
   if (Number.isInteger(currentQuestionIndex) && currentQuestionIndex >= 0) {
     session.currentQuestionIndex = currentQuestionIndex;
   }
-  if (Number.isFinite(remainingSeconds) && remainingSeconds >= 0) {
-    session.remainingSeconds = Math.floor(remainingSeconds);
-  }
+  session.remainingSeconds = Math.max(
+    0,
+    Math.ceil((getServerExpiry(session, interview.durationMinutes).getTime() - Date.now()) / 1000),
+  );
   session.lastActivityAt = new Date();
   session.status = "in_progress";
   await session.save();
@@ -203,14 +241,19 @@ exports.syncSessionState = async (req: ExpressRequest, res: ExpressResponse, nex
     status: { $in: ["started", "in_progress"] },
   });
   if (!session) return next(new AppError("Active session not found.", 404));
+  const interview = await Interview.findById(session.interviewId);
+  if (!interview) return next(new AppError("Interview not found.", 404));
+  const expired = rejectExpiredSession(session, interview.durationMinutes, next);
+  if (expired) return expired;
 
-  const { currentQuestionIndex, remainingSeconds } = req.body || {};
+  const { currentQuestionIndex } = req.body || {};
   if (Number.isInteger(currentQuestionIndex) && currentQuestionIndex >= 0) {
     session.currentQuestionIndex = currentQuestionIndex;
   }
-  if (Number.isFinite(remainingSeconds) && remainingSeconds >= 0) {
-    session.remainingSeconds = Math.floor(remainingSeconds);
-  }
+  session.remainingSeconds = Math.max(
+    0,
+    Math.ceil((getServerExpiry(session, interview.durationMinutes).getTime() - Date.now()) / 1000),
+  );
   session.lastActivityAt = new Date();
   await session.save();
 
@@ -221,13 +264,19 @@ exports.completeSession = async (req: ExpressRequest, res: ExpressResponse, next
   const session = await Session.findOne({
     _id: req.params.id,
     userId: req.user._id,
-    status: { $in: ["started", "in_progress"] },
   });
-
-  if (!session) return next(new AppError("Active session not found.", 404));
+  if (!session) return next(new AppError("Session not found.", 404));
+  if (session.status === "completed") {
+    return res.status(200).json({ success: true, session, idempotent: true });
+  }
+  if (!["started", "in_progress"].includes(session.status)) {
+    return next(new AppError("Session is not active.", 409));
+  }
 
   const interview = await Interview.findById(session.interviewId);
   if (!interview) return next(new AppError("Interview not found.", 404));
+  const expired = rejectExpiredSession(session, interview.durationMinutes, next);
+  if (expired) return expired;
 
   for (const question of interview.questions) {
     const questionId = question._id;
@@ -328,6 +377,7 @@ exports.getSessionById = async (req: ExpressRequest, res: ExpressResponse, next:
   }
 
   let historicalComparison = null;
+  let competencyHistory: unknown[] = [];
   if (session.status === "completed" && session.overallScore != null && typeof Session.find === "function") {
     try {
       const previous = await Session.find({
@@ -356,12 +406,31 @@ exports.getSessionById = async (req: ExpressRequest, res: ExpressResponse, next:
           sameRole: String(match.interviewId?.jobTitle || "").toLowerCase().trim() === targetTitle,
         };
       }
+      const comparable = compareCompatibleSessions(
+        [session, ...previous].filter((row: unknown) => Boolean(row)) as never[],
+        { targetRole: session.interviewId?.jobTitle },
+      );
+      competencyHistory = comparable.slice(0, 1).map((row: {
+        targetRole?: string;
+        previousScore: number;
+        latestScore: number;
+        change: number;
+        skillChanges: unknown[];
+        history: unknown[];
+      }) => ({
+        targetRole: row.targetRole,
+        previousScore: row.previousScore,
+        latestScore: row.latestScore,
+        change: row.change,
+        skillChanges: row.skillChanges,
+        history: row.history,
+      }));
     } catch {
       // Optional comparison; never fail session fetch
     }
   }
 
-  res.status(200).json({ success: true, session, historicalComparison });
+  res.status(200).json({ success: true, session, historicalComparison, competencyHistory });
 };
 
 exports.updateAnswerNotes = async (req: ExpressRequest, res: ExpressResponse, next: ExpressNextFunction) => {

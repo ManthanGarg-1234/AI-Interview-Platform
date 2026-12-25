@@ -26,6 +26,11 @@ const protectedFamilies = [
   '/skill-gaps',
   '/readiness',
   '/copilot',
+  '/system-design',
+  '/github',
+  '/story-bank',
+  '/preparation-packs',
+  '/support',
   '/admin',
 ];
 
@@ -69,7 +74,7 @@ test('candidate can configure a subject-wise CS assessment', async ({ page }) =>
   await expect(page.getByRole('button', { name: 'Transactions & ACID' })).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('career sidebar exposes the three enhanced workspace options', async ({ page }) => {
+test('career sidebar exposes the enhanced workspace options', async ({ page }) => {
   await authenticateCandidate(page);
   await page.route('**/api/applications*', async (route) => {
     await route.fulfill({
@@ -95,8 +100,7 @@ test('career sidebar exposes the three enhanced workspace options', async ({ pag
   await expect(page.getByRole('link', { name: 'Skill gap analyzer' })).toBeVisible();
 
   const nav = page.getByRole('navigation', { name: 'Main navigation' }).first();
-  await expect(nav).toHaveCSS('overflow-y', 'hidden');
-  expect(await nav.evaluate((element) => element.scrollHeight <= element.clientHeight)).toBe(true);
+  await expect(nav).toHaveCSS('overflow-y', 'auto');
 });
 
 test('public root and exact protected URLs return to the landing page', async ({ page }) => {

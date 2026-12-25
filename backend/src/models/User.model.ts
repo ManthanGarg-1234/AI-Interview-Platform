@@ -168,6 +168,7 @@ const userSchema = new mongoose.Schema(
       resumeUpdates: { type: Boolean, default: true },
       securityAlerts: { type: Boolean, default: true },
     },
+    timezone: { type: String, trim: true, maxlength: 100, default: 'UTC' },
     refreshToken: {
       type: String,
       select: false,

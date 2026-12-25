@@ -32,6 +32,8 @@ const pillarScoreSchema = new mongoose.Schema(
       default: 'none',
     },
     evidenceCount: { type: Number, default: 0, min: 0 },
+    sampleSize: { type: Number, default: 0, min: 0 },
+    weakSubtopics: { type: [String], default: [] },
     lastObservedAt: { type: Date, default: null },
     explanation: { type: String, default: '' },
   },

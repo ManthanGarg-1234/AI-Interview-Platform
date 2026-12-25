@@ -3,6 +3,8 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   BrainCircuit, LayoutDashboard, MessageSquarePlus, ClipboardList, FileText,
   History, UserRound, LogOut, X, Code2, Briefcase, Target, ChevronLeft, ChevronRight,
+  Network, Github, BookOpen, Boxes,
+  LifeBuoy,
 } from 'lucide-react';
 import { useAuthStore, type CandidateUser } from '@/store/authStore';
 
@@ -18,6 +20,11 @@ const NAV_GROUPS = [
     { to: '/student/coding-practice', icon: Code2, label: 'Coding practice', candidateOnly: true },
     { to: '/assessments', icon: ClipboardList, label: 'CS assessments', candidateOnly: true },
     { to: '/sessions', icon: History, label: 'Interview history' },
+    { to: '/system-design', icon: Network, label: 'System design studio', candidateOnly: true },
+    { to: '/github', icon: Github, label: 'GitHub portfolio', candidateOnly: true },
+    { to: '/story-bank', icon: BookOpen, label: 'STAR story bank', candidateOnly: true },
+    { to: '/preparation-packs', icon: Boxes, label: 'Preparation packs', candidateOnly: true },
+    { to: '/support', icon: LifeBuoy, label: 'Support', candidateOnly: true },
   ] },
   { label: 'Your workspace', items: [
     { to: '/applications', icon: Briefcase, label: 'Job applications', candidateOnly: true },

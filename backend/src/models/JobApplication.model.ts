@@ -5,6 +5,7 @@ const interviewRoundSchema = new mongoose.Schema({
   scheduledAt: { type: Date, required: true },
   notes: { type: String, trim: true, maxlength: 500, default: '' },
   status: { type: String, enum: ['scheduled', 'completed', 'cancelled'], default: 'scheduled' },
+  timezone: { type: String, trim: true, maxlength: 100, default: 'UTC' },
 }, { _id: true });
 
 const jobApplicationSchema = new mongoose.Schema({
@@ -22,12 +23,23 @@ const jobApplicationSchema = new mongoose.Schema({
   applicationDate: { type: Date, default: null },
   deadline: { type: Date, default: null },
   reminderAt: { type: Date, default: null },
+  followUpAt: { type: Date, default: null },
+  followUpCompletedAt: { type: Date, default: null },
   notes: { type: String, trim: true, maxlength: 4000, default: '' },
   resumeId: { type: mongoose.Schema.Types.ObjectId, ref: 'Resume', default: null },
   linkedSessionIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Session' }],
   interviewSchedule: { type: [interviewRoundSchema], default: [] },
   statusHistory: {
     type: [{ status: String, changedAt: { type: Date, default: Date.now } }],
+    default: [],
+  },
+  preparationChecklist: {
+    type: [{
+      key: { type: String, required: true, maxlength: 80 },
+      title: { type: String, required: true, maxlength: 160 },
+      completed: { type: Boolean, default: false },
+      completedAt: { type: Date, default: null },
+    }],
     default: [],
   },
 }, { timestamps: true });

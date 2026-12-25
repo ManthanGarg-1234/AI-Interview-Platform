@@ -44,6 +44,9 @@ interface PracticeAnalytics {
   byDifficulty?: Record<'Easy' | 'Medium' | 'Hard', number>;
   revisionNeededCount: number;
   weakTopics?: Array<{ domain: string; topic: string; masteryScore: number; recommendedDifficulty: string }>;
+  verifiedSolvedCount?: number;
+  selfReportedSolvedCount?: number;
+  similarProblems?: Array<{ _id: string; title: string; topic?: string; difficulty: string }>;
 }
 
 interface PracticeSummary {
@@ -206,6 +209,9 @@ export default function CodingPracticePage() {
               <p className="text-xs text-slate-400">
                 Solved: {analytics.dsaSolvedCount} (Easy {analytics.byDifficulty?.Easy || 0} · Medium {analytics.byDifficulty?.Medium || 0} · Hard {analytics.byDifficulty?.Hard || 0}) · Needs revision: {analytics.revisionNeededCount}
               </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Verified objective: {analytics.verifiedSolvedCount || 0} · Self-reported: {analytics.selfReportedSolvedCount || 0}
+              </p>
             </div>
             {analytics.revisionNeededCount > 0 && (
               <button type="button" onClick={() => setFilter('status', 'revision')} className="btn-secondary text-xs">
@@ -218,6 +224,21 @@ export default function CodingPracticePage() {
               {analytics.weakTopics?.map((t) => (
                 <button key={`${t.domain}-${t.topic}`} type="button" onClick={() => setFilter('topic', t.topic)} className="badge badge-warning">
                   {t.topic} · {t.masteryScore}% ({t.recommendedDifficulty})
+                </button>
+              ))}
+            </div>
+          )}
+          {(analytics.similarProblems?.length || 0) > 0 && (
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              {analytics.similarProblems?.map((problem) => (
+                <button
+                  key={problem._id}
+                  type="button"
+                  onClick={() => setFilter('topic', problem.topic || '')}
+                  className="rounded-lg border border-surface-border p-3 text-left text-xs text-slate-300 hover:border-brand-500/50"
+                >
+                  <span className="font-medium text-white">{problem.title}</span>
+                  <span className="block mt-1 text-slate-500">{problem.difficulty} · {problem.topic || 'Related topic'}</span>
                 </button>
               ))}
             </div>

@@ -140,8 +140,6 @@ const sendTokenResponse = (
 
   res.status(statusCode).json({
     success: true,
-    accessToken,
-    refreshToken,
     user: userResponse,
   });
 };
@@ -157,6 +155,10 @@ const getCookieOptions = (maxAge: number) => ({
 const setAuthCookies = (res: Response, tokens: TokenPair) => {
   res.cookie('candidate_access_token', tokens.accessToken, getCookieOptions(15 * 60 * 1000));
   res.cookie('candidate_refresh_token', tokens.refreshToken, getCookieOptions(30 * 24 * 60 * 60 * 1000));
+  res.cookie('candidate_csrf_token', crypto.randomBytes(32).toString('hex'), {
+    ...getCookieOptions(30 * 24 * 60 * 60 * 1000),
+    httpOnly: false,
+  });
 };
 
 const clearAuthCookies = (res: Response) => {
@@ -165,8 +167,33 @@ const clearAuthCookies = (res: Response) => {
     sameSite: getAuthCookieSameSite(),
     secure: process.env.NODE_ENV === 'production',
   };
-  res.clearCookie('candidate_access_token', cookieOptions);
-  res.clearCookie('candidate_refresh_token', cookieOptions);
+  if (typeof res.clearCookie === 'function') {
+    res.clearCookie('candidate_access_token', cookieOptions);
+    res.clearCookie('candidate_refresh_token', cookieOptions);
+    res.clearCookie('candidate_csrf_token', cookieOptions);
+  }
+};
+
+const setAdminAuthCookies = (res: Response, tokens: TokenPair) => {
+  res.cookie('admin_access_token', tokens.accessToken, getCookieOptions(8 * 60 * 60 * 1000));
+  res.cookie('admin_refresh_token', tokens.refreshToken, getCookieOptions(7 * 24 * 60 * 60 * 1000));
+  res.cookie('admin_csrf_token', crypto.randomBytes(32).toString('hex'), {
+    ...getCookieOptions(7 * 24 * 60 * 60 * 1000),
+    httpOnly: false,
+  });
+};
+
+const clearAdminAuthCookies = (res: Response) => {
+  const cookieOptions = {
+    path: '/',
+    sameSite: getAuthCookieSameSite(),
+    secure: process.env.NODE_ENV === 'production',
+  };
+  if (typeof res.clearCookie === 'function') {
+    res.clearCookie('admin_access_token', cookieOptions);
+    res.clearCookie('admin_refresh_token', cookieOptions);
+    res.clearCookie('admin_csrf_token', cookieOptions);
+  }
 };
 
 module.exports = {
@@ -177,6 +204,8 @@ module.exports = {
   sendTokenResponse,
   setAuthCookies,
   clearAuthCookies,
+  setAdminAuthCookies,
+  clearAdminAuthCookies,
   validateJwtConfiguration,
   getCandidateAccessSecret,
   getCandidateRefreshSecret,

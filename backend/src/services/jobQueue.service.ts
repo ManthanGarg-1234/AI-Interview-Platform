@@ -330,4 +330,28 @@ module.exports = {
   startJobWorker,
   stopJobWorker,
   resetJobWorker,
+  retryJobSafely: async (jobId: JobId) => {
+    const job = await BackgroundJob.findById(jobId);
+    if (!job) return { found: false };
+    if (!['failed', 'dead_letter'].includes(job.status)) {
+      return { found: true, changed: false, job };
+    }
+    const updated = await BackgroundJob.findOneAndUpdate(
+      { _id: jobId, status: { $in: ['failed', 'dead_letter'] } },
+      {
+        $set: {
+          status: 'queued',
+          nextRetryAt: null,
+          lockedBy: null,
+          leaseExpiresAt: null,
+          lastError: '',
+        },
+      },
+      { returnDocument: 'after' },
+    );
+    if (updated && !isShuttingDown) {
+      setImmediate(() => runJob(updated._id).catch(() => {}));
+    }
+    return { found: true, changed: Boolean(updated), job: updated || job };
+  },
 };

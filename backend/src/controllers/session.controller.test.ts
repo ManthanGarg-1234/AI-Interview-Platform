@@ -48,6 +48,8 @@ type SessionFixture = {
   currentQuestionIndex?: number;
   remainingSeconds?: number;
   startedAt?: Date;
+  expiresAt?: Date;
+  permittedDurationMinutes?: number;
   save: jest.Mock<unknown, unknown[]>;
 };
 type QuestionFixture = {
@@ -219,8 +221,18 @@ describe('session ownership and evaluation retry', () => {
   });
 
   test('syncs session question index and remaining seconds for recovery', async () => {
-    const session: SessionFixture = { _id: 'session-1', answers: [], currentQuestionIndex: 0, remainingSeconds: 1800, save: jest.fn().mockResolvedValue(undefined) };
+    const session: SessionFixture = {
+      _id: 'session-1',
+      interviewId: 'interview-1',
+      startedAt: new Date(),
+      permittedDurationMinutes: 30,
+      answers: [],
+      currentQuestionIndex: 0,
+      remainingSeconds: 1800,
+      save: jest.fn().mockResolvedValue(undefined),
+    };
     Session.findOne.mockResolvedValue(session);
+    Interview.findById.mockResolvedValue({ durationMinutes: 30 });
 
     const req = {
       params: { id: 'session-1' },
@@ -232,8 +244,66 @@ describe('session ownership and evaluation retry', () => {
     await syncSessionState(req, res, jest.fn());
 
     expect(session.currentQuestionIndex).toBe(3);
-    expect(session.remainingSeconds).toBe(1420);
+    expect(session.remainingSeconds).toBeGreaterThan(1700);
     expect(session.save).toHaveBeenCalled();
     expect(res.status).toHaveBeenCalledWith(200);
+  });
+
+  test('rejects expired session completion', async () => {
+    const session: SessionFixture = {
+      _id: 'session-expired',
+      interviewId: 'interview-1',
+      answers: [],
+      status: 'in_progress',
+      startedAt: new Date(Date.now() - 31 * 60 * 1000),
+      expiresAt: new Date(Date.now() - 60 * 1000),
+      save: jest.fn(),
+    };
+    Session.findOne.mockResolvedValue(session);
+    Interview.findById.mockResolvedValue({ durationMinutes: 30, questions: [], save: jest.fn() });
+    const next = jest.fn();
+
+    await completeSession(
+      { params: { id: 'session-expired' }, user: { _id: 'student-1' } },
+      { status: jest.fn().mockReturnThis(), json: jest.fn() },
+      next,
+    );
+
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 410 }));
+  });
+
+  test('returns an already completed session without finalizing it twice', async () => {
+    const session: SessionFixture = {
+      _id: 'session-completed',
+      answers: [],
+      status: 'completed',
+      save: jest.fn(),
+    };
+    Session.findOne.mockResolvedValue(session);
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+
+    await completeSession(
+      { params: { id: 'session-completed' }, user: { _id: 'student-1' } },
+      res,
+      jest.fn(),
+    );
+
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(session.save).not.toHaveBeenCalled();
+    expect(enqueueSessionEvaluation).not.toHaveBeenCalled();
+  });
+
+  test('scopes session completion to the authenticated candidate', async () => {
+    Session.findOne.mockResolvedValue(null);
+    const next = jest.fn();
+
+    await completeSession(
+      { params: { id: 'another-session' }, user: { _id: 'student-1' } },
+      { status: jest.fn().mockReturnThis(), json: jest.fn() },
+      next,
+    );
+
+    expect(Session.findOne).toHaveBeenCalledWith({ _id: 'another-session', userId: 'student-1' });
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 404 }));
   });
 });

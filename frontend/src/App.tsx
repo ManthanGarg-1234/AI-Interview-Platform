@@ -49,6 +49,11 @@ const ApplicationTrackerPage = lazy(() => import('@/pages/applications/Applicati
 const JobMatchExplorerPage = lazy(() => import('@/pages/career/JobMatchExplorerPage'));
 const PlacementReadinessPage = lazy(() => import('@/pages/career/PlacementReadinessPage'));
 const CareerCopilotPage = lazy(() => import('@/pages/career/CareerCopilotPage'));
+const SystemDesignStudioPage = lazy(() => import('@/pages/system-design/SystemDesignStudioPage'));
+const GithubPortfolioPage = lazy(() => import('@/pages/github/GithubPortfolioPage'));
+const StoryBankPage = lazy(() => import('@/pages/stories/StoryBankPage'));
+const PreparationPacksPage = lazy(() => import('@/pages/packs/PreparationPacksPage'));
+const SupportPage = lazy(() => import('@/pages/support/SupportPage'));
 const PublicReportPage     = lazy(() => import('@/pages/PublicReportPage'));
 const AdminAccessDeniedPage = lazy(() => import('@/pages/admin/AdminAccessDeniedPage'));
 
@@ -236,6 +241,11 @@ export default function App() {
         <Route path="/skill-gaps"                    element={<CandidateRoute><JobMatchExplorerPage mode="skills" /></CandidateRoute>} />
         <Route path="/readiness"                     element={<CandidateRoute><PlacementReadinessPage /></CandidateRoute>} />
         <Route path="/copilot"                       element={<CandidateRoute><CareerCopilotPage /></CandidateRoute>} />
+        <Route path="/system-design"                 element={<CandidateRoute><SystemDesignStudioPage /></CandidateRoute>} />
+        <Route path="/github"                        element={<CandidateRoute><GithubPortfolioPage /></CandidateRoute>} />
+        <Route path="/story-bank"                    element={<CandidateRoute><StoryBankPage /></CandidateRoute>} />
+        <Route path="/preparation-packs"             element={<CandidateRoute><PreparationPacksPage /></CandidateRoute>} />
+        <Route path="/support"                       element={<CandidateRoute><SupportPage /></CandidateRoute>} />
       </Route>
 
       {/* ── 404 fallback ─────────────────────────── */}
@@ -266,6 +276,11 @@ const PROTECTED_ROUTE_PREFIXES = [
   '/skill-gaps',
   '/readiness',
   '/copilot',
+  '/system-design',
+  '/github',
+  '/story-bank',
+  '/preparation-packs',
+  '/support',
   '/admin',
 ];
 

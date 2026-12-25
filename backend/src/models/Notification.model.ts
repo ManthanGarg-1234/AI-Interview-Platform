@@ -14,6 +14,7 @@ const notificationSchema = new mongoose.Schema(
         'follow_up_reminder',
         'upcoming_interview',
         'deadline_alert',
+        'preparation_reminder',
         'interview_created',
         'evaluation_completed',
         'resume_parsed',

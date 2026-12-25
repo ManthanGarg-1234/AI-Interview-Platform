@@ -22,6 +22,8 @@ export const userAPI = {
   updateLanguagePreferences: (data: RequestPayload) => api.patch('/users/preferences/language', data),
   getPreparationPlan: () => api.get('/users/preparation-plan'),
   updatePreparationPlan: (id: string, data: RequestPayload) => api.patch(`/users/preparation-plan/${id}`, data),
+  getTimezone: () => api.get('/users/preferences/timezone'),
+  updateTimezone: (timezone: string) => api.patch('/users/preferences/timezone', { timezone }),
 };
 
 export const practiceAPI = {
@@ -37,11 +39,12 @@ export const practiceAPI = {
 
 export const applicationAPI = {
   getAll: (params: QueryParams) => api.get('/applications', { params }),
-  getCalendar: () => api.get('/applications/calendar'),
   getById: (id: string) => api.get(`/applications/${id}`),
   create: (data: RequestPayload) => api.post('/applications', data),
   update: (id: string, data: RequestPayload) => api.patch(`/applications/${id}`, data),
   delete: (id: string) => api.delete(`/applications/${id}`),
+  getCalendar: () => api.get('/applications/calendar'),
+  downloadIcsUrl: () => `${import.meta.env.VITE_API_URL || '/api'}/applications/calendar/ics`,
 };
 
 export const notificationAPI = {
@@ -116,4 +119,41 @@ export const copilotAPI = {
   getConversation: (id: string) => api.get(`/copilot/conversations/${id}`),
   chat: (data: RequestPayload) => api.post('/copilot/chat', data),
   confirmAction: (id: string, decision: string = 'confirm') => api.post(`/copilot/conversations/${id}/confirm-action`, { decision }),
+};
+
+export const supportAPI = {
+  getAll: () => api.get('/support'),
+  create: (data: RequestPayload) => api.post('/support', data),
+  reply: (id: string, message: string) => api.post(`/support/${id}/messages`, { message }),
+};
+
+export const phase3API = {
+  systemDesign: {
+    getProblems: () => api.get('/phase3/system-design/problems'),
+    createSession: (data: RequestPayload) => api.post('/phase3/system-design/sessions', data),
+    getSessions: () => api.get('/phase3/system-design/sessions'),
+    getSession: (id: string) => api.get(`/phase3/system-design/sessions/${id}`),
+    updateSession: (id: string, data: RequestPayload) => api.patch(`/phase3/system-design/sessions/${id}`, data),
+    evaluate: (id: string) => api.post(`/phase3/system-design/sessions/${id}/evaluate`),
+  },
+  github: {
+    getStatus: () => api.get('/phase3/github/status'),
+    getRepositories: () => api.get('/phase3/github/repositories'),
+    startOAuth: () => `${import.meta.env.VITE_API_URL || '/api'}/phase3/github/start?consent=true`,
+    disconnect: () => api.delete('/phase3/github/disconnect'),
+    analyze: (repositoryFullName: string) => api.post('/phase3/github/analyze', { repositoryFullName, consent: true }),
+    getReports: () => api.get('/phase3/github/reports'),
+  },
+  stories: {
+    list: () => api.get('/phase3/stories'),
+    create: (data: RequestPayload) => api.post('/phase3/stories', data),
+    update: (id: string, data: RequestPayload) => api.patch(`/phase3/stories/${id}`, data),
+    analyze: (id: string) => api.post(`/phase3/stories/${id}/analyze`),
+    generateInterview: (id: string) => api.post(`/phase3/stories/${id}/generate-interview`),
+    remove: (id: string) => api.delete(`/phase3/stories/${id}`),
+  },
+  packs: {
+    list: () => api.get('/phase3/packs'),
+    get: (roleKey: string) => api.get(`/phase3/packs/${roleKey}`),
+  },
 };

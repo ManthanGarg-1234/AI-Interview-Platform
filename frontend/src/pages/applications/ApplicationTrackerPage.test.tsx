@@ -3,7 +3,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ApplicationTrackerPage from './ApplicationTrackerPage';
 
-const { getAllApplications, createApplication, updateApplication, deleteApplication, getResumes, getSessions, toast } = vi.hoisted(() => {
+const { getAllApplications, createApplication, updateApplication, deleteApplication, getResumes, getSessions, getTimezone, toast } = vi.hoisted(() => {
   const toast = Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() });
   return {
     getAllApplications: vi.fn(),
@@ -12,6 +12,7 @@ const { getAllApplications, createApplication, updateApplication, deleteApplicat
     deleteApplication: vi.fn(),
     getResumes: vi.fn(),
     getSessions: vi.fn(),
+    getTimezone: vi.fn(),
     toast,
   };
 });
@@ -25,6 +26,7 @@ vi.mock('@/services/api', () => ({
   },
   resumeAPI: { getAll: getResumes },
   sessionAPI: { getAll: getSessions },
+  userAPI: { getTimezone, updateTimezone: vi.fn() },
 }));
 vi.mock('react-hot-toast', () => ({ default: toast }));
 
@@ -45,6 +47,7 @@ describe('job application tracker', () => {
     });
     getResumes.mockResolvedValue({ data: { resumes: [] } });
     getSessions.mockResolvedValue({ data: { sessions: [] } });
+    getTimezone.mockResolvedValue({ data: { timezone: 'UTC' } });
     createApplication.mockResolvedValue({ data: { success: true } });
     updateApplication.mockResolvedValue({ data: { success: true } });
     deleteApplication.mockResolvedValue({ data: { success: true } });

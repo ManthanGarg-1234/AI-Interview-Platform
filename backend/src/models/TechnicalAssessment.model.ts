@@ -51,6 +51,7 @@ const technicalAssessmentSchema = new mongoose.Schema(
     accuracy: { type: Number, min: 0, max: 100, default: null },
     weakTopics: { type: [String], default: [] },
     startedAt: { type: Date, default: Date.now },
+    expiresAt: { type: Date, default: null, index: true },
     completedAt: { type: Date, default: null },
   },
   { timestamps: true }

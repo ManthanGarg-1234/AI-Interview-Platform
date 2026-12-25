@@ -44,6 +44,7 @@ type OperationResult = {
   latencyMs: number;
   usage?: ChatCompletion.Usage;
   errorCode?: string;
+  retries?: number;
 };
 
 const asProviderError = (error: unknown): ProviderError =>
@@ -126,7 +127,7 @@ const withTimeout = <T>(promise: Promise<T>, timeoutMs: number): Promise<T> => {
   });
 };
 
-const recordOperationMetric = (operation: string, { ok, latencyMs, usage, errorCode }: OperationResult): void => {
+const recordOperationMetric = (operation: string, { ok, latencyMs, usage, errorCode, retries = 0 }: OperationResult): void => {
   const op = metrics.byOperation[operation] ||= {
     requests: 0,
     successes: 0,
@@ -147,6 +148,41 @@ const recordOperationMetric = (operation: string, { ok, latencyMs, usage, errorC
     metrics.totalPromptTokens += Number(usage.prompt_tokens) || 0;
     metrics.totalCompletionTokens += Number(usage.completion_tokens) || 0;
     metrics.totalTokens += Number(usage.total_tokens) || 0;
+  }
+
+  try {
+    const { isDBReady } = require('./../config/db');
+    if (isDBReady()) {
+      const AiUsage = require('../models/AiUsage.model');
+      const inputTokens = usage && typeof usage === 'object' ? Number(usage.prompt_tokens) || 0 : 0;
+      const outputTokens = usage && typeof usage === 'object' ? Number(usage.completion_tokens) || 0 : 0;
+      const inputCostPerMillion = Number(process.env.AI_INPUT_COST_PER_MILLION_USD) || 0;
+      const outputCostPerMillion = Number(process.env.AI_OUTPUT_COST_PER_MILLION_USD) || 0;
+      const estimatedCost = (
+        (inputTokens / 1_000_000) * inputCostPerMillion
+        + (outputTokens / 1_000_000) * outputCostPerMillion
+      );
+      const date = new Date().toISOString().slice(0, 10);
+      AiUsage.findOneAndUpdate(
+        { date, provider: 'groq', model: DEFAULT_MODEL, feature: operation },
+        {
+          $setOnInsert: { date, provider: 'groq', model: DEFAULT_MODEL, feature: operation },
+          $inc: {
+            requests: 1,
+            successes: ok ? 1 : 0,
+            failures: ok ? 0 : 1,
+            retries,
+            inputTokens,
+            outputTokens,
+            estimatedCostUsd: estimatedCost,
+            latencyMs,
+          },
+        },
+        { upsert: true, setDefaultsOnInsert: true },
+      ).catch(() => {});
+    }
+  } catch {
+    // Telemetry must never break AI operations.
   }
 };
 
@@ -175,7 +211,7 @@ const runChatCompletion = async (
       const latencyMs = Date.now() - startedAt;
       metrics.successes += 1;
       metrics.totalLatencyMs += latencyMs;
-      recordOperationMetric(operation, { ok: true, latencyMs, usage: response?.usage });
+      recordOperationMetric(operation, { ok: true, latencyMs, usage: response?.usage, retries: attempt });
       return response;
     } catch (error) {
       const providerError = asProviderError(error);
@@ -187,7 +223,7 @@ const runChatCompletion = async (
         const latencyMs = Date.now() - startedAt;
         metrics.failures += 1;
         metrics.totalLatencyMs += latencyMs;
-        recordOperationMetric(operation, { ok: false, latencyMs, errorCode: String(code) });
+        recordOperationMetric(operation, { ok: false, latencyMs, errorCode: String(code), retries: attempt });
         logger.warn(`[AI] operation=${operation} failed status=${status || 'none'} code=${code} latencyMs=${latencyMs}`);
         throw error;
       }

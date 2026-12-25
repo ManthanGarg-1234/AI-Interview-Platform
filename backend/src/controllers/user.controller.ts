@@ -52,6 +52,7 @@ type UserRecord = {
   accountDeletionRequestedAt?: Date | null;
   refreshTokens: unknown[];
   notificationPreferences: Record<string, boolean>;
+  timezone?: string;
   languagePreferences: {
     interfaceLanguage: string;
     interviewLanguage: string;
@@ -503,26 +504,128 @@ exports.updateLanguagePreferences = async (req: ExpressRequest, res: ExpressResp
   res.json({ success: true, languagePreferences: user.languagePreferences });
 };
 
+exports.getTimezone = async (req: ExpressRequest, res: ExpressResponse, next: ExpressNextFunction) => {
+  const user = await User.findById(req.user._id).select('timezone').lean();
+  if (!user) return next(new AppError('User not found.', 404));
+  res.status(200).json({ success: true, timezone: user.timezone || 'UTC' });
+};
+
+exports.updateTimezone = async (req: ExpressRequest, res: ExpressResponse, next: ExpressNextFunction) => {
+  const timezone = String(req.body?.timezone || '').trim();
+  if (!timezone) return next(new AppError('Timezone is required.', 400));
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: timezone }).format();
+  } catch {
+    return next(new AppError('Timezone must be a valid IANA timezone.', 400));
+  }
+  const user = await User.findById(req.user._id);
+  if (!user) return next(new AppError('User not found.', 404));
+  user.timezone = timezone;
+  await user.save();
+  res.status(200).json({ success: true, timezone });
+};
+
 exports.getPreparationPlan = async (req: ExpressRequest, res: ExpressResponse) => {
   const now = new Date();
   const monday = new Date(now); monday.setUTCHours(0, 0, 0, 0); monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
   let plan = await PreparationPlan.findOne({ userId: req.user._id, weekStart: monday });
   if (!plan) {
     plan = await PreparationPlan.create({ userId: req.user._id, weekStart: monday, weeklyStudyHours: 5, tasks: [] });
-    const [revisionItems, latestSession] = await Promise.all([
+    const [revisionItems, latestSession, upcomingApplications, assessments, readinessSnapshot] = await Promise.all([
       PracticeProgress.find({ userId: req.user._id, status: 'revision' }).sort('-lastActiveAt').limit(4).populate<{ questionId: PracticeQuestionRecord | null }>({ path: 'questionId', select: 'title topic category sheet mode' }).lean(),
       Session.findOne({ userId: req.user._id, status: 'completed' }).sort('-completedAt').select('areasForImprovement skillEvaluation interviewId').populate<{ interviewId: { jobTitle?: string } | null }>({ path: 'interviewId', select: 'jobTitle' }).lean(),
+      JobApplication.find({
+        userId: req.user._id,
+        status: { $nin: ['rejected', 'withdrawn', 'offer'] },
+        $or: [
+          { deadline: { $gte: now } },
+          { 'interviewSchedule.status': 'scheduled', 'interviewSchedule.scheduledAt': { $gte: now } },
+        ],
+      }).sort({ deadline: 1 }).limit(6).lean(),
+      TechnicalAssessment.find({ userId: req.user._id, status: 'completed' }).sort({ completedAt: -1 }).limit(5).lean(),
+      ReadinessSnapshot.findOne({ userId: req.user._id }).sort({ createdAt: -1 }).lean(),
     ]);
     const dayDates = Array.from({ length: 7 }, (_, day) => new Date(monday.getTime() + day * 86400000));
-    const recommendations = revisionItems.flatMap((entry) => {
+    type GeneratedRecommendation = {
+      taskKey: string;
+      title: string;
+      subject: string;
+      topic: string;
+      minutes: number;
+      objective: string;
+      reason: string;
+      resourcePath: string;
+      dueDate?: Date;
+    };
+    const recommendations: GeneratedRecommendation[] = revisionItems.flatMap((entry) => {
       const question = entry.questionId;
       if (!question) return [];
       return [{ taskKey: `practice:${question._id}`, title: `Review: ${question.title}`, subject: question.category, topic: question.topic, minutes: 30, objective: `Revisit ${question.topic} and attempt the question again.`, reason: 'This question is marked for revision in your saved practice progress.', resourcePath: `/student/coding-practice?category=${encodeURIComponent(question.category)}&topic=${encodeURIComponent(question.topic)}` }];
     });
     const skill = latestSession?.skillEvaluation?.find((item) => Number(item.score) < 6);
     if (skill) recommendations.push({ taskKey: `interview:${skill.name}:${monday.toISOString()}`, title: `Practice interview skill: ${skill.name}`, subject: 'Interview preparation', topic: skill.name, minutes: 25, objective: skill.suggestion || `Practice explaining ${skill.name} clearly.`, reason: `Recent interview evidence identified a development area in ${skill.name}.`, resourcePath: '/interviews/new' });
+    for (const app of (upcomingApplications as unknown as Array<{ _id: unknown; companyName: string; jobTitle: string; deadline?: Date | null; interviewSchedule?: Array<{ roundName: string; scheduledAt: Date; status: string }> }>)) {
+      const round = (app.interviewSchedule || []).find((item) => item.status === 'scheduled' && new Date(item.scheduledAt) >= now);
+      if (round) {
+        recommendations.push({
+          taskKey: `application:${app._id}:round:${round.roundName}:${monday.toISOString()}`,
+          title: `Prepare for ${round.roundName} at ${app.companyName}`,
+          subject: 'Upcoming interview',
+          topic: app.jobTitle,
+          minutes: 45,
+          objective: `Prepare role-specific examples and technical concepts for ${round.roundName}.`,
+          reason: `An interview round is scheduled for ${new Date(round.scheduledAt).toISOString()}.`,
+          resourcePath: '/interviews/new',
+          dueDate: round.scheduledAt,
+        });
+      } else if (app.deadline) {
+        recommendations.push({
+          taskKey: `application:${app._id}:deadline:${monday.toISOString()}`,
+          title: `Prepare application: ${app.companyName}`,
+          subject: 'Application deadline',
+          topic: app.jobTitle,
+          minutes: 30,
+          objective: 'Review the role requirements and tailor your resume evidence.',
+          reason: `The application deadline is ${new Date(app.deadline).toISOString()}.`,
+          resourcePath: '/resumes',
+          dueDate: app.deadline,
+        });
+      }
+    }
+    for (const assessment of (assessments as unknown as Array<{ subject: string; weakTopics?: string[]; accuracy?: number; score?: number }>).slice(0, 3)) {
+      const weakTopic = assessment.weakTopics?.[0];
+      if (weakTopic) {
+        recommendations.push({
+          taskKey: `assessment:${assessment.subject}:${weakTopic}:${monday.toISOString()}`,
+          title: `Review ${weakTopic}`,
+          subject: assessment.subject,
+          topic: weakTopic,
+          minutes: 35,
+          objective: `Review the missed ${weakTopic} concepts and complete related practice.`,
+          reason: `Your recent ${assessment.subject} assessment reported ${weakTopic} as weak (${Math.round(assessment.accuracy || assessment.score || 0)}% overall).`,
+          resourcePath: '/assessments',
+        });
+      }
+    }
+    for (const gap of ((readinessSnapshot?.skillGaps as Array<{ skill?: string; note?: string }> | undefined) || []).slice(0, 3)) {
+      if (gap.skill) {
+        recommendations.push({
+          taskKey: `readiness-gap:${gap.skill}:${monday.toISOString()}`,
+          title: `Close evidence gap: ${gap.skill}`,
+          subject: 'Readiness',
+          topic: gap.skill,
+          minutes: 30,
+          objective: `Practice or document truthful evidence for ${gap.skill}.`,
+          reason: gap.note || 'This skill gap was detected from your current readiness evidence.',
+          resourcePath: '/skill-gaps',
+        });
+      }
+    }
     if (!recommendations.length && latestSession) recommendations.push({ taskKey: `interview:review:${monday.toISOString()}`, title: 'Review your latest interview feedback', subject: 'Interview preparation', topic: latestSession.interviewId?.jobTitle || 'Interview review', minutes: 20, objective: 'Revisit the evidence and suggestions in your latest report.', reason: 'This uses your latest completed interview report.', resourcePath: '/sessions' });
-    plan.tasks = recommendations.slice(0, Math.max(1, Math.floor(plan.weeklyStudyHours * 60 / 25))).map((task, index) => ({ ...task, dueDate: dayDates[index % 7] }));
+    plan.tasks = recommendations.slice(0, Math.max(1, Math.floor(plan.weeklyStudyHours * 60 / 25))).map((task, index) => ({
+      ...task,
+      dueDate: task.dueDate instanceof Date && !Number.isNaN(task.dueDate.getTime()) ? task.dueDate : dayDates[index % 7],
+    }));
     await plan.save();
   }
   res.json({ success: true, plan });

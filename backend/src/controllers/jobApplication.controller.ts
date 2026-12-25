@@ -8,6 +8,7 @@ type InterviewRound = {
   scheduledAt: Date;
   notes: string;
   status: 'scheduled' | 'completed' | 'cancelled';
+  timezone?: string;
 };
 type JobApplicationRecord = {
   _id: Types.ObjectId;
@@ -20,6 +21,8 @@ type JobApplicationRecord = {
   applicationDate?: Date | null;
   deadline?: Date | null;
   reminderAt?: Date | null;
+  followUpAt?: Date | null;
+  followUpCompletedAt?: Date | null;
   notes: string;
   resumeId?: Types.ObjectId | null;
   linkedSessionIds: Types.ObjectId[];
@@ -39,6 +42,9 @@ type ApplicationPayload = {
   applicationDate?: Date | null;
   deadline?: Date | null;
   reminderAt?: Date | null;
+  followUpAt?: Date | null;
+  followUpCompletedAt?: Date | null;
+  preparationChecklist?: Array<{ key: string; title: string; completed: boolean; completedAt: Date | null }>;
   resumeId?: Types.ObjectId | string | null;
   linkedSessionIds?: (Types.ObjectId | string)[];
   interviewSchedule?: InterviewRound[];
@@ -60,6 +66,7 @@ type SortOption = keyof typeof SORTS;
 const JobApplication: Model<JobApplicationRecord> = require('../models/JobApplication.model');
 const Resume: Model<{ userId: Types.ObjectId }> = require('../models/Resume.model');
 const Session: Model<{ userId: Types.ObjectId }> = require('../models/Session.model');
+const User = require('../models/User.model');
 const AppError = require('../utils/AppError');
 const { enqueueNotification } = require('../services/notification.service');
 
@@ -142,7 +149,10 @@ function readSchedule(body: Record<string, unknown>): InterviewRound[] | undefin
     if (notes.length > 500) throw new AppError('Interview round notes must be 500 characters or fewer.', 400);
     const status = round.status || 'scheduled';
     if (typeof status !== 'string' || !['scheduled', 'completed', 'cancelled'].includes(status)) throw new AppError('Invalid interview round status.', 400);
-    return { roundName, notes, scheduledAt, status: status as InterviewRound['status'] };
+    const timezone = typeof round.timezone === 'string' && round.timezone.trim()
+      ? round.timezone.trim().slice(0, 100)
+      : 'UTC';
+    return { roundName, notes, scheduledAt, status: status as InterviewRound['status'], timezone };
   });
 }
 
@@ -181,7 +191,7 @@ function readPayload(
     if (!isApplicationStatus(statusValue)) throw new AppError('Invalid application status.', 400);
     payload.status = statusValue;
   }
-  for (const key of ['applicationDate', 'deadline', 'reminderAt']) {
+  for (const key of ['applicationDate', 'deadline', 'reminderAt', 'followUpAt']) {
     const value = readDate(requestBody, key);
     if (value !== undefined) payload[key] = value;
   }
@@ -194,6 +204,27 @@ function readPayload(
   if (linkedSessionIds !== undefined) payload.linkedSessionIds = linkedSessionIds;
   const interviewSchedule = readSchedule(requestBody);
   if (interviewSchedule !== undefined) payload.interviewSchedule = interviewSchedule;
+  if (has(requestBody, 'followUpCompletedAt')) {
+    payload.followUpCompletedAt = readDate(requestBody, 'followUpCompletedAt');
+  }
+  if (has(requestBody, 'preparationChecklist')) {
+    if (!Array.isArray(requestBody.preparationChecklist) || requestBody.preparationChecklist.length > 30) {
+      throw new AppError('Preparation checklist must contain no more than 30 items.', 400);
+    }
+    payload.preparationChecklist = requestBody.preparationChecklist.map((item: unknown) => {
+      if (!isRecord(item)) throw new AppError('Each checklist item must be an object.', 400);
+      const key = String(item.key || '').trim().slice(0, 80);
+      const title = String(item.title || '').trim().slice(0, 160);
+      if (!key || !title) throw new AppError('Checklist items require key and title.', 400);
+      const completed = item.completed === true;
+      return {
+        key,
+        title,
+        completed,
+        completedAt: completed ? (item.completedAt ? new Date(String(item.completedAt)) : new Date()) : null,
+      };
+    });
+  }
   return payload;
 }
 
@@ -237,7 +268,7 @@ exports.getApplications = async (req: ExpressRequest, res: ExpressResponse, next
   const now = new Date();
   const soon = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
   const activeStatuses: ApplicationStatus[] = ['saved', 'applied', 'assessment', 'interview'];
-  const [applications, total, statusCounts, dueSoon, overdue, followUpsDue] = await Promise.all([
+  const [applications, total, statusCounts, dueSoon, overdue, followUpsDue, companyHistory, scheduledInterviewCount] = await Promise.all([
     JobApplication.find(filter).sort(sort).skip((page - 1) * limit).limit(limit),
     JobApplication.countDocuments(filter),
     JobApplication.aggregate([
@@ -257,7 +288,17 @@ exports.getApplications = async (req: ExpressRequest, res: ExpressResponse, next
     JobApplication.countDocuments({
       userId: req.user._id,
       status: { $in: activeStatuses },
-      reminderAt: { $lte: now },
+      $or: [{ reminderAt: { $lte: now } }, { followUpAt: { $lte: now } }],
+    }),
+    JobApplication.aggregate([
+      { $match: { userId: req.user._id } },
+      { $group: { _id: '$companyName', total: { $sum: 1 }, offers: { $sum: { $cond: [{ $eq: ['$status', 'offer'] }, 1, 0] } }, interviews: { $sum: { $cond: [{ $eq: ['$status', 'interview'] }, 1, 0] } }, latestUpdatedAt: { $max: '$updatedAt' } } },
+      { $sort: { total: -1, latestUpdatedAt: -1 } },
+      { $limit: 20 },
+    ]),
+    JobApplication.countDocuments({
+      userId: req.user._id,
+      interviewSchedule: { $elemMatch: { status: 'scheduled', scheduledAt: { $gte: now } } },
     }),
   ]);
   const summary: Record<string, number> = Object.fromEntries(STATUSES.map((item) => [item, 0]));
@@ -265,6 +306,26 @@ exports.getApplications = async (req: ExpressRequest, res: ExpressResponse, next
   summary.dueSoon = dueSoon;
   summary.overdue = overdue;
   summary.followUpsDue = followUpsDue;
+  const totalApplications = total;
+  const assessmentsReceived = summary.assessment || 0;
+  const interviewsScheduled = scheduledInterviewCount;
+  const offersReceived = summary.offer || 0;
+  const rejections = summary.rejected || 0;
+  const pendingResponses = (summary.saved || 0) + (summary.applied || 0) + (summary.assessment || 0) + (summary.interview || 0);
+  const applicationToInterviewDenominator = (summary.applied || 0) + (summary.assessment || 0) + (summary.interview || 0) + (summary.offer || 0) + (summary.rejected || 0);
+  const interviewStageCount = (summary.interview || 0) + (summary.offer || 0) + (summary.rejected || 0);
+  summary.total = totalApplications;
+  summary.assessmentsReceived = assessmentsReceived;
+  summary.interviewsScheduled = interviewsScheduled;
+  summary.offersReceived = offersReceived;
+  summary.rejections = rejections;
+  summary.pendingResponses = pendingResponses;
+  summary.applicationToInterviewConversion = applicationToInterviewDenominator
+    ? Math.round(((summary.interview || 0) + (summary.offer || 0)) / applicationToInterviewDenominator * 100)
+    : 0;
+  summary.interviewToOfferConversion = interviewStageCount
+    ? Math.round((summary.offer || 0) / interviewStageCount * 100)
+    : 0;
 
   res.json({
     success: true,
@@ -273,6 +334,17 @@ exports.getApplications = async (req: ExpressRequest, res: ExpressResponse, next
     total,
     page,
     totalPages: Math.ceil(total / limit),
+    companyHistory,
+    analytics: {
+      totalApplications,
+      assessmentsReceived,
+      interviewsScheduled,
+      offersReceived,
+      rejections,
+      pendingResponses,
+      applicationToInterviewConversion: summary.applicationToInterviewConversion,
+      interviewToOfferConversion: summary.interviewToOfferConversion,
+    },
   });
 };
 
@@ -328,9 +400,12 @@ exports.updateApplication = async (req: ExpressRequest, res: ExpressResponse, ne
 };
 
 exports.getCalendarEvents = async (req: ExpressRequest, res: ExpressResponse) => {
-  const apps = await JobApplication.find({ userId: req.user._id })
-    .select('companyName jobTitle status deadline reminderAt interviewSchedule')
-    .lean();
+  const [apps, user] = await Promise.all([
+    JobApplication.find({ userId: req.user._id })
+      .select('companyName jobTitle status deadline reminderAt followUpAt interviewSchedule')
+      .lean(),
+    User.findById(req.user._id).select('timezone').lean(),
+  ]);
   const events: ApplicationScheduleEvent[] = [];
   for (const app of apps) {
     if (app.deadline) {
@@ -339,6 +414,9 @@ exports.getCalendarEvents = async (req: ExpressRequest, res: ExpressResponse) =>
     if (app.reminderAt) {
       events.push({ type: 'reminder', date: app.reminderAt, companyName: app.companyName, jobTitle: app.jobTitle, applicationId: app._id });
     }
+    if (app.followUpAt) {
+      events.push({ type: 'reminder', date: app.followUpAt, companyName: app.companyName, jobTitle: app.jobTitle, applicationId: app._id });
+    }
     for (const round of app.interviewSchedule || []) {
       if (round.status !== 'cancelled') {
         events.push({ type: 'interview', date: round.scheduledAt, roundName: round.roundName, companyName: app.companyName, jobTitle: app.jobTitle, applicationId: app._id, status: round.status });
@@ -346,7 +424,54 @@ exports.getCalendarEvents = async (req: ExpressRequest, res: ExpressResponse) =>
     }
   }
   events.sort((a, b) => a.date.getTime() - b.date.getTime());
-  res.status(200).json({ success: true, events });
+  res.status(200).json({ success: true, timezone: user?.timezone || 'UTC', events });
+};
+
+const formatIcsUtc = (date: Date) => new Date(date).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+const escapeIcsText = (value: string) => String(value).replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');
+
+exports.downloadCalendarIcs = async (req: ExpressRequest, res: ExpressResponse) => {
+  const [apps, user] = await Promise.all([
+    JobApplication.find({ userId: req.user._id })
+      .select('companyName jobTitle status deadline reminderAt followUpAt interviewSchedule')
+      .lean(),
+    User.findById(req.user._id).select('timezone').lean(),
+  ]);
+  const timezone = user?.timezone || 'UTC';
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//HirePulseAI//Career Planner//EN', 'CALSCALE:GREGORIAN', `X-WR-TIMEZONE:${timezone}`];
+  const nowStamp = formatIcsUtc(new Date());
+  for (const app of apps) {
+    const items: Array<{ date: Date; title: string; description: string }> = [];
+    if (app.deadline) items.push({ date: app.deadline, title: `Application deadline: ${app.companyName}`, description: `${app.jobTitle} application deadline` });
+    if (app.reminderAt) items.push({ date: app.reminderAt, title: `Follow up: ${app.companyName}`, description: `${app.jobTitle} application reminder` });
+    if (app.followUpAt) items.push({ date: app.followUpAt, title: `Follow up: ${app.companyName}`, description: `${app.jobTitle} follow-up date` });
+    for (const round of app.interviewSchedule || []) {
+      if (round.status !== 'cancelled') {
+        items.push({
+          date: round.scheduledAt,
+          title: `${round.roundName} — ${app.companyName}`,
+          description: `${app.jobTitle}${round.notes ? ` — ${round.notes}` : ''}`,
+        });
+      }
+    }
+    for (const item of items) {
+      const uid = `${app._id}-${formatIcsUtc(item.date)}@hirepulse.local`;
+      lines.push(
+        'BEGIN:VEVENT',
+        `UID:${escapeIcsText(uid)}`,
+        `DTSTAMP:${nowStamp}`,
+        `DTSTART:${formatIcsUtc(item.date)}`,
+        `DTEND:${formatIcsUtc(new Date(new Date(item.date).getTime() + 60 * 60 * 1000))}`,
+        `SUMMARY:${escapeIcsText(item.title)}`,
+        `DESCRIPTION:${escapeIcsText(item.description)}`,
+        'END:VEVENT',
+      );
+    }
+  }
+  lines.push('END:VCALENDAR');
+  res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="hirepulse-career-calendar.ics"');
+  res.status(200).send(lines.join('\r\n'));
 };
 
 exports.deleteApplication = async (req: ExpressRequest, res: ExpressResponse, next: ExpressNextFunction) => {

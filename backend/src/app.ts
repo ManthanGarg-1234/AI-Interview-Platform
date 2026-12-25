@@ -18,6 +18,7 @@ const { isReady: isRedisReady, isRedisEnabled, isRedisRequired } = require('./co
 const { getAiMetrics } = require('./services/aiClient');
 const { recordRequest, getRequestMetrics } = require('./services/observability.service');
 const errorHandler = require('./middleware/errorHandler');
+const { validateOrigin, requireCsrf } = require('./middleware/csrf.middleware');
 
 // Route Imports
 const authRoutes = require('./routes/auth.routes');
@@ -29,6 +30,7 @@ const adminRoutes = require('./routes/admin.routes');
 const practiceRoutes = require('./routes/practice.routes');
 const gamificationRoutes = require('./routes/gamification.routes');
 const jobApplicationRoutes = require('./routes/jobApplication.routes');
+const phase3Routes = require('./routes/phase3.routes');
 
 const app = express();
 
@@ -85,23 +87,20 @@ app.use(
 app.use(
   cors({
     origin: (origin, callback) => {
-      const allowed = process.env.CLIENT_URL || 'http://localhost:5173';
-      if (!origin || origin === allowed) return callback(null, true);
-
-      const normalizedOrigin = origin.replace(/\/$/, '');
-      const normalizedAllowed = allowed.replace(/\/$/, '');
-
-      if (normalizedOrigin === normalizedAllowed) {
-        callback(null, true);
-      } else {
-        callback(null, false);
-      }
+      if (!origin) return callback(null, true);
+      const allowed = (process.env.CLIENT_URL || 'http://localhost:5173')
+        .split(',')
+        .map((value) => value.trim().replace(/\/$/, ''));
+      callback(null, allowed.includes(origin.replace(/\/$/, '')));
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'Origin', 'Accept', 'X-Request-Id'],
   }),
 );
+
+app.use(validateOrigin);
+app.use(requireCsrf);
 
 // ─── Rate Limiting ─────────────────────────────────────────────────
 app.use(
@@ -200,12 +199,14 @@ app.use('/api/copilot', require('./routes/copilot.routes'));
 app.use('/api/notifications', require('./routes/notification.routes'));
 app.use('/api/assessments', require('./routes/assessment.routes'));
 app.use('/api/support', require('./routes/support.routes'));
+app.use('/api/phase3', phase3Routes);
 
 // ─── 404 Catch-all ────────────────────────────────────────────────
 app.use('*', (req, res) =>
   res.status(404).json({
     success: false,
-    message: `Cannot ${req.method} ${req.originalUrl}`,
+    requestId: req.id,
+    message: 'The requested resource was not found.',
   }),
 );
 

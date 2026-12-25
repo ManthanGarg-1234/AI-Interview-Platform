@@ -160,6 +160,18 @@ export const getAdminPlatformHealth = () =>
 export const getAdminBackgroundJobs = (params: QueryParams) =>
   adminApi.get('/admin/jobs', { params }).then((r) => r.data.data);
 
+export const retryAdminBackgroundJob = (jobId: string) =>
+  adminApi.post(`/admin/jobs/${jobId}/retry`).then((r) => r.data);
+
+export const getAdminNotificationHealth = () =>
+  adminApi.get('/admin/notifications/health').then((r) => r.data.data);
+
+export const getAdminAssessments = (params: QueryParams) =>
+  adminApi.get('/admin/assessments', { params }).then((r) => r.data.data);
+
+export const getAdminApplications = (params: QueryParams) =>
+  adminApi.get('/admin/applications', { params }).then((r) => r.data.data);
+
 export const searchAdminGlobal = (q: string) =>
   adminApi.get('/admin/search', { params: { q } }).then((r) => r.data);
 

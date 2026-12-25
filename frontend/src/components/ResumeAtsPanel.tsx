@@ -21,6 +21,11 @@ interface ResumeAtsResult {
   missingKeywords?: string[];
   bulletRewrites?: Array<{ original: string; rewritten: string; rationale?: string }>;
   atsIssues?: string[];
+  requiredRequirements?: Array<{ requirement: string; matchType: string; evidence?: string }>;
+  preferredRequirements?: Array<{ requirement: string; matchType: string; evidence?: string }>;
+  weakResumeBullets?: Array<{ bullet: string; issue: string; recommendation: string }>;
+  formattingIssues?: string[];
+  recommendationExplanation?: string;
   recommendedPractice?: Array<{ path: string; title: string }>;
 }
 
@@ -249,6 +254,41 @@ export default function ResumeAtsPanel({ resumeId, defaultRole = '', mode = 'mat
               <p className="text-xs text-black">A keyword absent from this resume may still be a skill you have. Verify each gap and add truthful evidence where appropriate.</p>
             </div>
           </div>
+
+          {((result.requiredRequirements || []).length > 0 || (result.preferredRequirements || []).length > 0) && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              {([
+                ['Required', result.requiredRequirements || []],
+                ['Preferred', result.preferredRequirements || []],
+              ] as Array<[string, Array<{ requirement: string; matchType: string; evidence?: string }>]>).map(([label, items]) => (
+                <div key={label} className="rounded-lg border border-black/30 bg-white p-3">
+                  <p className="text-xs font-bold uppercase tracking-wider text-black">{label} keywords</p>
+                  <ul className="mt-2 space-y-1 text-xs text-black">
+                    {items.map((item) => (
+                      <li key={item.requirement}>
+                        <strong>{item.requirement}</strong>: {item.matchType === 'missing' ? 'Missing evidence' : 'Evidence found'}
+                        {item.evidence ? ` — ${item.evidence}` : ''}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {(result.weakResumeBullets || []).length > 0 && (
+            <div className="rounded-lg border border-black/30 bg-white p-3">
+              <p className="text-xs font-bold uppercase tracking-wider text-black">Weak resume bullets</p>
+              <ul className="mt-2 space-y-2 text-xs text-black">
+                {result.weakResumeBullets?.map((item, index) => (
+                  <li key={`${item.bullet}-${index}`}>
+                    <strong>{item.bullet}</strong>
+                    <span> — {item.recommendation}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {(result.bulletRewrites || []).length > 0 && (
             <div className="space-y-2.5">

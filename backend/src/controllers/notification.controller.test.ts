@@ -7,16 +7,20 @@ jest.mock('../models/Notification.model', () => ({
 jest.mock('../models/User.model', () => ({
   findById: jest.fn(),
 }));
+jest.mock('../models/PreparationPlan.model', () => ({ find: jest.fn() }));
+jest.mock('../services/notification.service', () => ({ enqueueNotification: jest.fn().mockResolvedValue(null) }));
 
 const JobApplication = require('../models/JobApplication.model');
 const Notification = require('../models/Notification.model');
 const User = require('../models/User.model');
+const PreparationPlan = require('../models/PreparationPlan.model');
 const { syncApplicationNotifications, getNotifications } = require('./notification.controller');
 
 describe('notification.controller deduplication', () => {
   beforeEach(() => jest.clearAllMocks());
 
   test('uses deterministic dedupeKey upserts to prevent duplicate reminders', async () => {
+    PreparationPlan.find.mockReturnValue({ lean: jest.fn().mockResolvedValue([]) });
     const soon = new Date(Date.now() + 6 * 60 * 60 * 1000);
     JobApplication.find.mockReturnValue({
       select: jest.fn().mockReturnValue({

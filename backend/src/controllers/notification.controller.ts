@@ -6,9 +6,11 @@ const JobApplication = require('../models/JobApplication.model');
 const Notification = require('../models/Notification.model');
 const User = require('../models/User.model');
 const AppError = require('../utils/AppError');
+const PreparationPlan = require('../models/PreparationPlan.model');
+const { enqueueNotification } = require('../services/notification.service');
 
 async function syncApplicationNotifications(userId: Types.ObjectId) {
-  const user = await User.findById(userId).select('notificationPreferences').lean();
+  const user = await User.findById(userId).select('notificationPreferences timezone').lean();
   if (user?.notificationPreferences?.applicationReminders === false) {
     return;
   }
@@ -20,7 +22,7 @@ async function syncApplicationNotifications(userId: Types.ObjectId) {
     userId,
     status: { $nin: ['rejected', 'withdrawn'] },
   })
-    .select('companyName jobTitle reminderAt deadline interviewSchedule')
+    .select('companyName jobTitle reminderAt followUpAt deadline interviewSchedule')
     .lean();
 
   const candidates = [];
@@ -39,6 +41,22 @@ async function syncApplicationNotifications(userId: Types.ObjectId) {
         message: `Reminder to follow up on your ${app.jobTitle} application.`,
         link: '/applications',
         scheduledFor: app.reminderAt,
+      });
+    }
+    if (app.followUpAt && new Date(app.followUpAt) <= horizon) {
+      const dateStr = new Date(app.followUpAt).toISOString().slice(0, 10);
+      candidates.push({
+        userId,
+        type: 'follow_up_reminder',
+        category: 'application',
+        channel: 'in_app',
+        deliveryStatus: 'sent',
+        deliveredAt: now,
+        dedupeKey: `followup:${app._id}:${dateStr}`,
+        title: `Follow-up date: ${app.companyName}`,
+        message: `Follow up on your ${app.jobTitle} application.`,
+        link: '/applications',
+        scheduledFor: app.followUpAt,
       });
     }
     if (app.deadline && new Date(app.deadline) >= now && new Date(app.deadline) <= horizon) {
@@ -79,6 +97,39 @@ async function syncApplicationNotifications(userId: Types.ObjectId) {
     }
   }
 
+  if (user?.notificationPreferences?.learningReminders !== false) {
+    const preparationPlans = await PreparationPlan.find({
+      userId,
+      tasks: {
+        $elemMatch: {
+          status: 'planned',
+          dueDate: { $gte: now, $lte: horizon },
+        },
+      },
+    }).lean();
+    for (const plan of preparationPlans) {
+      for (const task of plan.tasks || []) {
+        if (task.status !== 'planned' || !task.dueDate) continue;
+        const due = new Date(task.dueDate);
+        if (due < now || due > horizon) continue;
+        const dateStr = due.toISOString().slice(0, 10);
+        candidates.push({
+          userId,
+          type: 'preparation_reminder',
+          category: 'learning',
+          channel: 'in_app',
+          deliveryStatus: 'sent',
+          deliveredAt: now,
+          dedupeKey: `prep:${userId}:${task.taskKey}:${dateStr}`,
+          title: `Preparation due: ${task.title}`,
+          message: `${task.minutes} minutes planned — ${task.reason || 'Complete this preparation task.'}`,
+          link: task.resourcePath || '/dashboard',
+          scheduledFor: task.dueDate,
+        });
+      }
+    }
+  }
+
   if (candidates.length) {
     await Notification.bulkWrite(
       candidates.map((item) => ({
@@ -90,6 +141,20 @@ async function syncApplicationNotifications(userId: Types.ObjectId) {
       })),
       { ordered: false }
     ).catch(() => {});
+    if (user?.notificationPreferences?.emailEnabled !== false) {
+      for (const candidate of candidates) {
+        await enqueueNotification({
+          userId,
+          type: candidate.type,
+          category: candidate.category,
+          title: candidate.title,
+          message: candidate.message,
+          link: candidate.link,
+          dedupeKey: candidate.dedupeKey,
+          sendEmailNotification: true,
+        }).catch(() => {});
+      }
+    }
   }
 }
 
@@ -154,3 +219,13 @@ exports.markAllNotificationsRead = async (req: ExpressRequest, res: ExpressRespo
 };
 
 module.exports.syncApplicationNotifications = syncApplicationNotifications;
+module.exports.syncAllApplicationNotifications = async () => {
+  const users = await User.find({
+    isActive: true,
+    deletedAt: null,
+    'notificationPreferences.applicationReminders': { $ne: false },
+  }).select('_id').lean();
+  for (const user of users) {
+    await syncApplicationNotifications(user._id).catch(() => {});
+  }
+};

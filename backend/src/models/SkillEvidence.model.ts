@@ -44,6 +44,8 @@ const skillEvidenceSchema = new mongoose.Schema(
         'communication_round',
         'profile',
         'job_application',
+        'github_portfolio',
+        'system_design',
       ],
       required: true,
     },

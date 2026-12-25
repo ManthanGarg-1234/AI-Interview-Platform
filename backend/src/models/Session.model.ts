@@ -66,6 +66,17 @@ const sessionSchema = new mongoose.Schema(
       type: Date,
       default: Date.now,
     },
+    expiresAt: {
+      type: Date,
+      default: null,
+      index: true,
+    },
+    permittedDurationMinutes: {
+      type: Number,
+      default: null,
+      min: 5,
+      max: 120,
+    },
     completedAt: {
       type: Date,
       default: null,

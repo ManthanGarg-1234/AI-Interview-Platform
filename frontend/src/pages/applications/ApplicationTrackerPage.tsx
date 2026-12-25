@@ -2,13 +2,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Briefcase, CalendarClock, ExternalLink, FileText, History, LayoutGrid,
   List, Pencil, Plus, Search, Trash2,
+  TrendingUp,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
   Button, Card, ConfirmationDialog, EmptyState, ErrorState, MetricCard,
   PageHeader, SkeletonBlock, StatusBadge,
 } from '@/components/ui';
-import { applicationAPI, resumeAPI, sessionAPI } from '@/services/api';
+import { applicationAPI, resumeAPI, sessionAPI, userAPI } from '@/services/api';
 import type { FormEvent } from 'react';
 import { getApiErrorMessage } from '@/lib/apiError';
 
@@ -39,10 +40,12 @@ interface ApplicationForm {
   applicationDate: string;
   deadline: string;
   reminderAt: string;
+  followUpAt: string;
   notes: string;
   resumeId: string;
   linkedSessionIds: string[];
   interviewSchedule: InterviewRound[];
+  preparationChecklist: Array<{ key: string; title: string; completed: boolean }>;
 }
 
 interface Application {
@@ -59,6 +62,10 @@ interface Application {
   resumeId?: string;
   linkedSessionIds?: Array<string | { _id: string }>;
   interviewSchedule?: InterviewRound[];
+  followUpAt?: string;
+  followUpCompletedAt?: string;
+  statusHistory?: Array<{ status: string; changedAt: string }>;
+  preparationChecklist?: Array<{ key: string; title: string; completed: boolean; completedAt?: string }>;
 }
 
 interface ResumeOption {
@@ -80,6 +87,12 @@ interface ApplicationSummary extends Record<string, number | undefined> {
   dueSoon?: number;
   overdue?: number;
   followUpsDue?: number;
+  assessmentsReceived?: number;
+  offersReceived?: number;
+  rejections?: number;
+  pendingResponses?: number;
+  applicationToInterviewConversion?: number;
+  interviewToOfferConversion?: number;
 }
 
 const EMPTY_FORM: ApplicationForm = {
@@ -91,10 +104,12 @@ const EMPTY_FORM: ApplicationForm = {
   applicationDate: '',
   deadline: '',
   reminderAt: '',
+  followUpAt: '',
   notes: '',
   resumeId: '',
   linkedSessionIds: [],
   interviewSchedule: [],
+  preparationChecklist: [],
 };
 
 const dateForInput = (value: string | Date | null | undefined, includeTime = false) => {
@@ -131,6 +146,7 @@ export default function ApplicationTrackerPage() {
   const [busyStatusId, setBusyStatusId] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<Application | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [timezone, setTimezone] = useState('UTC');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -150,11 +166,13 @@ export default function ApplicationTrackerPage() {
       const references = await Promise.allSettled([
         resumeAPI.getAll(),
         sessionAPI.getAll({ page: 1, limit: 100 }),
+        typeof userAPI?.getTimezone === 'function' ? userAPI.getTimezone() : Promise.resolve({ data: { timezone: 'UTC' } }),
       ]);
       setResumes(references[0].status === 'fulfilled' ? references[0].value.data.resumes || [] : []);
       setSessions(references[1].status === 'fulfilled' ? references[1].value.data.sessions || [] : []);
+      if (references[2].status === 'fulfilled') setTimezone(references[2].value.data.timezone || 'UTC');
       const failedReferences = references
-        .map((result, index) => result.status === 'rejected' ? (index === 0 ? 'resumes' : 'interviews') : null)
+        .map((result, index) => index < 2 && result.status === 'rejected' ? (index === 0 ? 'resumes' : 'interviews') : null)
         .filter(Boolean);
       setReferenceWarning(failedReferences.length
         ? `Could not load ${failedReferences.join(' and ')} for linking. You can still manage applications.`
@@ -185,6 +203,7 @@ export default function ApplicationTrackerPage() {
       applicationDate: dateForInput(application.applicationDate),
       deadline: dateForInput(application.deadline),
       reminderAt: dateForInput(application.reminderAt, true),
+      followUpAt: dateForInput(application.followUpAt, true),
       notes: application.notes || '',
       resumeId: application.resumeId || '',
       linkedSessionIds: (application.linkedSessionIds || []).map((id) => typeof id === 'string' ? id : id._id),
@@ -193,6 +212,11 @@ export default function ApplicationTrackerPage() {
         scheduledAt: dateForInput(round.scheduledAt, true),
         notes: round.notes || '',
         status: round.status || 'scheduled',
+      })),
+      preparationChecklist: (application.preparationChecklist || []).map((item) => ({
+        key: item.key,
+        title: item.title,
+        completed: item.completed,
       })),
     });
     setFormOpen(true);
@@ -207,8 +231,10 @@ export default function ApplicationTrackerPage() {
         applicationDate: form.applicationDate || null,
         deadline: form.deadline || null,
         reminderAt: form.reminderAt || null,
+        followUpAt: form.followUpAt || null,
         resumeId: form.resumeId || null,
         interviewSchedule: form.interviewSchedule.filter((round) => round.scheduledAt),
+        preparationChecklist: form.preparationChecklist,
       };
       if (editingId) {
         await applicationAPI.update(editingId, payload);
@@ -302,6 +328,21 @@ export default function ApplicationTrackerPage() {
 
       {application.notes && <p className="whitespace-pre-wrap border-t border-[rgb(var(--cp-border))] pt-3 text-sm text-[var(--cp-text-muted)]">{application.notes}</p>}
 
+      {(application.preparationChecklist?.length || 0) > 0 && (
+        <div className="border-t border-[rgb(var(--cp-border))] pt-3 space-y-1">
+          {application.preparationChecklist?.map((item) => (
+            <p key={item.key} className="text-xs text-[var(--cp-text-muted)]">
+              {item.completed ? '✓' : '○'} {item.title}
+            </p>
+          ))}
+        </div>
+      )}
+      {(application.statusHistory?.length || 0) > 0 && (
+        <p className="text-xs text-[var(--cp-text-muted)]">
+          Latest status: {application.statusHistory?.at(-1)?.status} · {application.statusHistory?.at(-1)?.changedAt ? new Date(application.statusHistory.at(-1)!.changedAt).toLocaleDateString() : ''}
+        </p>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[rgb(var(--cp-border))] pt-3">
         <label className="sr-only" htmlFor={`application-status-${application._id}`}>Change {application.companyName} status</label>
         <select
@@ -311,6 +352,9 @@ export default function ApplicationTrackerPage() {
           disabled={busyStatusId === application._id}
           onChange={(event) => changeStatus(application, event.target.value)}
         >
+          {!['UTC', 'Asia/Kolkata', 'America/New_York', 'America/Los_Angeles', 'Europe/London', 'Europe/Berlin', 'Asia/Singapore', 'Australia/Sydney'].includes(timezone) && (
+            <option value={timezone}>{timezone}</option>
+          )}
           {STATUSES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
         </select>
         <div className="flex gap-1">
@@ -327,8 +371,29 @@ export default function ApplicationTrackerPage() {
         eyebrow="Career workspace"
         title="Job applications"
         description="Keep applications, deadlines, interviews, and the preparation tied to each opportunity in one place."
-        action={<Button icon={<Plus size={16} aria-hidden="true" />} onClick={openNewForm}>Add application</Button>}
+        action={<div className="flex gap-2"><a className="btn-secondary text-xs" href={`${import.meta.env.VITE_API_URL || '/api'}/applications/calendar/ics`} download><CalendarClock size={14} />Download calendar</a><Button icon={<Plus size={16} aria-hidden="true" />} onClick={openNewForm}>Add application</Button></div>}
       />
+      <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--cp-text-muted)]">
+        <span>Reminder and calendar timezone:</span>
+        <select
+          className="form-input min-h-8 w-auto text-xs"
+          value={timezone}
+          onChange={async (event) => {
+            const nextTimezone = event.target.value;
+            try {
+              await userAPI.updateTimezone(nextTimezone);
+              setTimezone(nextTimezone);
+              toast.success('Timezone updated.');
+            } catch (error) {
+              toast.error(getApiErrorMessage(error, 'Could not update timezone.'));
+            }
+          }}
+        >
+          {['UTC', 'Asia/Kolkata', 'America/New_York', 'America/Los_Angeles', 'Europe/London', 'Europe/Berlin', 'Asia/Singapore', 'Australia/Sydney'].map((zone) => (
+            <option key={zone} value={zone}>{zone}</option>
+          ))}
+        </select>
+      </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <MetricCard label="Total applications" value={STATUSES.reduce((sum, item) => sum + Number(summary[item.value] || 0), 0)} icon={Briefcase} />
@@ -337,6 +402,12 @@ export default function ApplicationTrackerPage() {
         <MetricCard label="Overdue" value={summary.overdue || 0} detail="Needs attention" icon={CalendarClock} tone="amber" />
         <MetricCard label="Follow-ups due" value={summary.followUpsDue || 0} detail="Saved reminder dates" icon={History} tone="brand" />
         <MetricCard label="Interviews" value={summary.interview || 0} icon={History} tone="green" />
+        <MetricCard label="Assessments" value={summary.assessmentsReceived || 0} icon={CalendarClock} tone="brand" />
+        <MetricCard label="Offers" value={summary.offersReceived || 0} icon={Briefcase} tone="green" />
+        <MetricCard label="Rejections" value={summary.rejections || 0} icon={History} tone="amber" />
+        <MetricCard label="Pending responses" value={summary.pendingResponses || 0} icon={CalendarClock} tone="brand" />
+        <MetricCard label="App → Interview" value={`${summary.applicationToInterviewConversion || 0}%`} icon={TrendingUp} tone="green" />
+        <MetricCard label="Interview → Offer" value={`${summary.interviewToOfferConversion || 0}%`} icon={TrendingUp} tone="green" />
       </div>
 
       {formOpen && (
@@ -358,6 +429,7 @@ export default function ApplicationTrackerPage() {
               <label><span className="form-label">Application date</span><input type="date" className="form-input" value={form.applicationDate} onChange={(event) => setForm({ ...form, applicationDate: event.target.value })} /></label>
               <label><span className="form-label">Deadline</span><input type="date" className="form-input" value={form.deadline} onChange={(event) => setForm({ ...form, deadline: event.target.value })} /></label>
               <label><span className="form-label">Reminder</span><input type="datetime-local" className="form-input" value={form.reminderAt} onChange={(event) => setForm({ ...form, reminderAt: event.target.value })} /></label>
+              <label><span className="form-label">Follow-up date</span><input type="datetime-local" className="form-input" value={form.followUpAt} onChange={(event) => setForm({ ...form, followUpAt: event.target.value })} /></label>
               <label><span className="form-label">Resume version</span><select className="form-input" value={form.resumeId} onChange={(event) => setForm({ ...form, resumeId: event.target.value })}><option value="">No resume linked</option>{resumes.map((resume) => <option key={resume._id} value={resume._id}>{resume.originalName || resume.fileName}</option>)}</select></label>
               <label className="sm:col-span-2"><span className="form-label">Related interview sessions</span><select multiple className="form-input min-h-24" value={form.linkedSessionIds} onChange={(event) => setForm({ ...form, linkedSessionIds: Array.from(event.target.selectedOptions, (option) => option.value) })}>{sessions.map((session) => <option key={session._id} value={session._id}>{session.interviewId?.jobTitle || 'Mock interview'} · {new Date(session.createdAt).toLocaleDateString()}</option>)}</select><span className="mt-1 block text-xs text-[var(--cp-text-muted)]">Use Ctrl or Command to select multiple sessions.</span></label>
               <label className="sm:col-span-2 lg:col-span-3"><span className="form-label">Notes</span><textarea maxLength={4000} rows={3} className="form-input" value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} /></label>
@@ -374,6 +446,36 @@ export default function ApplicationTrackerPage() {
                   <label><span className="form-label">Date and time</span><input type="datetime-local" className="form-input" value={round.scheduledAt} onChange={(event) => setForm({ ...form, interviewSchedule: form.interviewSchedule.map((item, i) => i === index ? { ...item, scheduledAt: event.target.value } : item) })} /></label>
                   <label><span className="form-label">Notes</span><input className="form-input" maxLength={500} value={round.notes} onChange={(event) => setForm({ ...form, interviewSchedule: form.interviewSchedule.map((item, i) => i === index ? { ...item, notes: event.target.value } : item) })} /></label>
                   <button type="button" className="cp-button cp-button-ghost sm:col-span-3 sm:justify-self-end" onClick={() => setForm({ ...form, interviewSchedule: form.interviewSchedule.filter((_, i) => i !== index) })}>Remove round</button>
+                </div>
+              ))}
+            </section>
+
+            <section className="space-y-3" aria-labelledby="preparation-checklist-heading">
+              <div className="flex items-center justify-between gap-2">
+                <h3 id="preparation-checklist-heading" className="text-sm font-semibold text-[var(--cp-text)]">Interview preparation checklist</h3>
+                <Button variant="secondary" onClick={() => setForm({
+                  ...form,
+                  preparationChecklist: [...form.preparationChecklist, {
+                    key: `task-${Date.now()}`,
+                    title: '',
+                    completed: false,
+                  }],
+                })}>Add checklist item</Button>
+              </div>
+              {form.preparationChecklist.map((item, index) => (
+                <div key={item.key} className="flex items-center gap-2">
+                  <input type="checkbox" checked={item.completed} onChange={(event) => setForm({
+                    ...form,
+                    preparationChecklist: form.preparationChecklist.map((entry, i) => i === index ? { ...entry, completed: event.target.checked } : entry),
+                  })} />
+                  <input className="form-input flex-1" maxLength={160} value={item.title} onChange={(event) => setForm({
+                    ...form,
+                    preparationChecklist: form.preparationChecklist.map((entry, i) => i === index ? { ...entry, title: event.target.value } : entry),
+                  })} placeholder="Review system design, prepare STAR story..." />
+                  <button type="button" className="cp-icon-button" aria-label="Remove checklist item" onClick={() => setForm({
+                    ...form,
+                    preparationChecklist: form.preparationChecklist.filter((_, i) => i !== index),
+                  })}><Trash2 size={16} /></button>
                 </div>
               ))}
             </section>

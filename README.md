@@ -40,7 +40,7 @@ The project also includes a separate administrator console for managing users, i
 
 Job-description match results are keyword-coverage estimates and should not be treated as a definitive measure of candidate fit.
 
-Application reminder dates are stored for planning; automated email, push, or in-app notification delivery is not configured.
+Application and preparation reminders are processed automatically by the background worker. In-app notifications are available, and email delivery is enabled when SMTP is configured.
 
 > Password changes are not shown in the user dashboard. The backend password-change endpoint remains available for existing API clients.
 

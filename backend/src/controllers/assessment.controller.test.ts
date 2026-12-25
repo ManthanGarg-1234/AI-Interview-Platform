@@ -13,6 +13,7 @@ const TechnicalAssessment = require('../models/TechnicalAssessment.model');
 const SkillMastery = require('../models/SkillMastery.model');
 const { generateAssessmentQuestions } = require('../services/assessmentGeneration.service');
 const { startAssessment, submitAssessment } = require('./assessment.controller');
+const { validateQuestionBank } = require('../services/assessmentBank.service');
 
 type AssessmentDoc = {
   _id: string;
@@ -28,6 +29,9 @@ type AssessmentDoc = {
   }[];
   accuracy: number | null;
   weakTopics: string[];
+  durationMinutes?: number;
+  startedAt?: Date;
+  expiresAt?: Date | null;
   save: () => Promise<void>;
 };
 
@@ -102,6 +106,12 @@ describe('assessment.controller B08', () => {
     expect(res.status).toHaveBeenCalledWith(200);
   });
 
+  test('validates assessment question keys, explanations, and duplicates', () => {
+    const quality = validateQuestionBank();
+    expect(quality.valid).toBe(true);
+    expect(quality.issueCount).toBe(0);
+  });
+
   test('uses AI generation when a selected topic has fewer questions than requested', async () => {
     generateAssessmentQuestions.mockResolvedValue([
       { questionText: 'Generated DBMS question 1', topic: 'Constraints', difficulty: 'Beginner', options: ['A', 'B', 'C', 'D'], correctIndex: 0, explanation: 'A is correct for this generated constraint question.' },
@@ -127,5 +137,66 @@ describe('assessment.controller B08', () => {
     });
     expect(res.status).toHaveBeenCalledWith(201);
     expect(res.json.mock.calls[0][0].assessment.questions).toHaveLength(4);
+  });
+
+  test('rejects a late assessment submission', async () => {
+    const assessmentDoc: AssessmentDoc = {
+      _id: '507f1f77bcf86cd799439012',
+      subject: 'DBMS',
+      difficulty: 'Intermediate',
+      status: 'in_progress',
+      durationMinutes: 15,
+      startedAt: new Date(Date.now() - 20 * 60 * 1000),
+      expiresAt: new Date(Date.now() - 60 * 1000),
+      accuracy: null,
+      weakTopics: [],
+      questions: [],
+      save: jest.fn(),
+    };
+    TechnicalAssessment.findOne.mockReturnValue({ select: jest.fn().mockResolvedValue(assessmentDoc) });
+    const next = jest.fn();
+
+    await submitAssessment(
+      {
+        params: { id: '507f1f77bcf86cd799439012' },
+        user: { _id: 'user-1' },
+        body: { answers: [] },
+      },
+      { status: jest.fn().mockReturnThis(), json: jest.fn() },
+      next,
+    );
+
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 410 }));
+  });
+
+  test('rejects duplicate and cross-user submissions by ownership and status', async () => {
+    const duplicate: AssessmentDoc = {
+      _id: '507f1f77bcf86cd799439013',
+      subject: 'SQL',
+      difficulty: 'Intermediate',
+      status: 'completed',
+      accuracy: 100,
+      weakTopics: [],
+      questions: [],
+      save: jest.fn(),
+    };
+    TechnicalAssessment.findOne.mockReturnValue({ select: jest.fn().mockResolvedValue(duplicate) });
+    const next = jest.fn();
+
+    await submitAssessment(
+      { params: { id: duplicate._id }, user: { _id: 'user-1' }, body: { answers: [] } },
+      { status: jest.fn().mockReturnThis(), json: jest.fn() },
+      next,
+    );
+
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 409 }));
+
+    TechnicalAssessment.findOne.mockReturnValue({ select: jest.fn().mockResolvedValue(null) });
+    await submitAssessment(
+      { params: { id: '507f1f77bcf86cd799439014' }, user: { _id: 'other-user' }, body: { answers: [] } },
+      { status: jest.fn().mockReturnThis(), json: jest.fn() },
+      next,
+    );
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 404 }));
   });
 });

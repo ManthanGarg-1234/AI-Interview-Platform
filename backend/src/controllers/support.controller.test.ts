@@ -8,6 +8,9 @@ jest.mock('../models/SupportCase.model', () => ({
 jest.mock('../services/audit.service', () => ({
   recordAuditEvent: jest.fn().mockResolvedValue(null),
 }));
+jest.mock('../services/notification.service', () => ({
+  enqueueNotification: jest.fn().mockResolvedValue(null),
+}));
 
 const SupportCase = require('../models/SupportCase.model');
 const { recordAuditEvent } = require('../services/audit.service');

@@ -781,7 +781,7 @@ input, textarea, select { accent-color: var(--cp-primary); }
 }
 
 .cp-student-sidebar .cp-sidebar-nav {
-  overflow-y: hidden;
+  overflow-y: auto;
 }
 
 @media (max-height: 850px) and (min-width: 1024px) {

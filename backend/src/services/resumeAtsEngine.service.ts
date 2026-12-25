@@ -368,6 +368,34 @@ const buildRecommendedPractice = (missingRequirements: RequirementMatch[]) => {
   return suggestions.slice(0, 4);
 };
 
+const analyzeResumeSections = (resumeText: string) => {
+  const sections = extractResumeSections(resumeText);
+  const missing = Object.entries(sections)
+    .filter(([, present]) => !present)
+    .map(([name]) => name);
+  const lines = String(resumeText || '').split(/\n+/).map((line) => line.trim()).filter(Boolean);
+  const weakBullets = lines
+    .filter((line) => /^[-*•]\s/.test(line))
+    .map((line) => line.replace(/^[-*•]\s*/, '').trim())
+    .filter((bullet) => {
+      const hasActionVerb = /^(developed|built|created|led|designed|implemented|delivered|optimized|reduced|increased|launched|managed|improved)\b/i.test(bullet);
+      const hasMetric = /\b\d+(?:\.\d+)?\s*(?:%|percent|x|users?|customers?|requests?|million|billion)\b/i.test(bullet);
+      return !hasActionVerb || (!hasMetric && bullet.length < 180);
+    })
+    .slice(0, 8)
+    .map((bullet) => ({
+      bullet,
+      issue: 'Weak action or measurable-impact structure',
+      recommendation: 'Start with a truthful action verb and add a known metric only if it exists in your experience.',
+    }));
+  const formattingIssues = [
+    ...(!/^[-*•]/m.test(resumeText) ? ['No recognizable bullet points detected.'] : []),
+    ...(!/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2}/i.test(resumeText) ? ['Professional email address is missing or not clearly parsed.'] : []),
+    ...(!/20\d{2}|19\d{2}/.test(resumeText) ? ['Employment or project dates could not be detected.'] : []),
+  ];
+  return { sections, missingSections: missing, weakBullets, formattingIssues };
+};
+
 function analyzeResumeAgainstJd({ resumeText, jobDescription, jobTitle = '' }: ResumeAnalysisInput) {
   const resume = String(resumeText || '').trim();
   const jd = String(jobDescription || '').trim();
@@ -446,6 +474,7 @@ function analyzeResumeAgainstJd({ resumeText, jobDescription, jobTitle = '' }: R
 
   const matchedKeywords = matchedRequirements.map((item) => item.requirement);
   const missingKeywords = missingRequirements.map((item) => item.requirement);
+  const sectionAnalysis = analyzeResumeSections(resume);
 
   return {
     engineVersion: ATS_ENGINE_VERSION,
@@ -464,6 +493,20 @@ function analyzeResumeAgainstJd({ resumeText, jobDescription, jobTitle = '' }: R
     missingSkills: missingKeywords,
     matchedRequirements,
     missingRequirements,
+    requiredRequirements: required.map((item) => ({
+      ...item,
+      evidence: matchedRequirements.find((match) => match.requirement === item.requirement)?.evidence || '',
+      matchType: matchedRequirements.some((match) => match.requirement === item.requirement) ? 'exact_or_alias' : 'missing',
+    })),
+    preferredRequirements: preferred.map((item) => ({
+      ...item,
+      evidence: matchedRequirements.find((match) => match.requirement === item.requirement)?.evidence || '',
+      matchType: matchedRequirements.some((match) => match.requirement === item.requirement) ? 'exact_or_alias' : 'missing',
+    })),
+    sectionAnalysis,
+    weakResumeBullets: sectionAnalysis.weakBullets,
+    formattingIssues: sectionAnalysis.formattingIssues,
+    recommendationExplanation: 'Recommendations are derived only from text present in the resume and job description; no employment experience or achievements were invented.',
     dimensions,
     strengths,
     weaknesses,
@@ -488,4 +531,5 @@ module.exports = {
   extractRequirements,
   extractResumeSections,
   scoreReadability,
+  analyzeResumeSections,
 };

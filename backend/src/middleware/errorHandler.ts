@@ -48,11 +48,12 @@ const errorHandler: ErrorRequestHandler = (err: unknown, req, res, _next) => {
   }
 
   // Do not copy user supplied answers, resume text, query strings, or provider error payloads into logs.
-  logger.error(`${statusCode} - ${errorName} - ${req.method} ${req.path}`);
+  logger.error(`${req.id || '-'} ${statusCode} - ${errorName} - ${req.method} ${req.path}`);
   if (process.env.NODE_ENV !== 'development' && statusCode >= 500) message = 'The request could not be completed. Please try again.';
 
   res.status(statusCode).json({
     success: false,
+    requestId: req.id,
     message,
     ...(process.env.NODE_ENV === 'development' && err instanceof Error && { stack: err.stack }),
   });
